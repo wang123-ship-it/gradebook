@@ -174,7 +174,7 @@ table.st td.n{text-align:left;font-weight:800;white-space:nowrap}table.st td.z{c
 <header>
   <div id="clock">--:--</div>
   <div id="dateTxt"></div>
-  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v11-30c</span>
+  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v11-30d</span>
   <nav id="nav"></nav>
 </header>
 <div id="ztBar" style="display:none"></div>
@@ -1510,20 +1510,20 @@ function exPct(S){if(!S.cur)return 0;const a=mOf(S.cur.t1),b=mOf(S.cur.t2);retur
 function exBarCls(S){return S.left<=5?'r':S.left<=10?'o':''}
 function exLabel(x){return (x.p?PLAB(x.p):'')+' '+(x.s==='其他'?(x.r||'其他'):x.s)}
 function PLAB(p){const f=PERIODS.find(q=>q[0]===p);return f?f[1]:''}
-function exLeftHtml(S){const n=new Date();if(S.cur)return [`本節剩 ${S.left} 分`,S.left<=5?'r':S.left<=10?'o':''];
-  if(S.next){const m=Math.max(1,Math.ceil(mOf(S.next.t1)-S.now));return [`下一節 ${exLabel(S.next)}・${m} 分後`,''] }
+function exLeftHtml(S){const n=new Date();if(S.cur)return ['',''];
+  if(S.next)return [`下一節 ${exLabel(S.next)}　${S.next.t1}`,''];
   return ['今天的考試結束了 👏','']}
 function examStripText(){const S=exState();if(!S)return '';const [l]=exLeftHtml(S);return S.cur?`📝 現在：${esc(exLabel(S.cur))}${S.cur.s!=='其他'&&S.cur.r?'　'+esc(S.cur.r):''}　${l}`:`📝 ${esc(S.E.name)}　${l}`}
 function examStrip(){const S=exState();if(!S)return '';return `<div class="exstrip exgo"><b data-exclk>${hmOf(new Date())}</b><span data-exs>${examStripText()}</span></div>`}
 function exBoxHtml(S,date){const E=S.E,[l,lc]=exLeftHtml(S),clk=pad2(Math.floor(S.now/60)%24)+':'+pad2(Math.floor(S.now%60)),sec=S.sim?'00':pad2(new Date().getSeconds());
-  return `<div class="exb2"><div class="excl"><div class="hm"><span data-exclk>${clk}</span>${S.sim?'':`<small data-exsec>${sec}</small>`}</div><div class="left ${lc}" data-exleft>${l}</div>${S.cur?`<div class="exbar ${exBarCls(S)}" data-exbar><i style="width:${exPct(S).toFixed(1)}%"></i></div>`:''}</div>
+  return `<div class="exb2"><div class="excl"><div class="hm"><span data-exclk>${clk}</span>${S.sim?'':`<small data-exsec>${sec}</small>`}</div><div class="left ${lc}" data-exleft>${l}</div></div>
   <div class="exr"><h3>📝 ${esc(E.name)}・第 ${E.n} 天<small style="font-size:17px;color:#555">${date.getMonth()+1}/${date.getDate()}（週${WD[date.getDay()]}）</small><button class="${S.sim?'exgs':'exgo'}">🖥 全螢幕考場模式</button></h3>
   <div class="exi${E.items.length>=6?' dense':''}${E.items.length>7?' two':''}" style="--k:${Math.ceil(E.items.length/(E.items.length>7?2:1))}">${E.items.every(x=>S.st(x)==='done')?'<div class="exall">今天的考試都結束了，辛苦了 👏</div>':''}${E.items.map(x=>{const st=S.st(x);return `<div class="exc ${st}${st==='done'&&S.sim?' sim':''}" style="--sc:${EXC[x.s]||'#555'}"><div class="p">${st==='done'?'✓ ':st==='now'?'▶ ':''}${PLAB(x.p)}</div><div class="s">${esc(x.s==='其他'?(x.r||'其他'):x.s)}</div>${x.s!=='其他'&&x.r?`<div class="r">${esc(x.r)}</div>`:''}<div class="t">${esc(x.t1)}～${esc(x.t2)}</div></div>`}).join('')}</div>
   ${E.note?`<div class="exn">📌 ${esc(E.note)}</div>`:''}</div></div>`}
 function renderExam(){const c=$('#exC');if(!c)return;const S=exState();if(!S){c.innerHTML='';return}
   if(c._sig===S.sig&&c.innerHTML)return;c.innerHTML=exBoxHtml(S,new Date());c._sig=S.sig}
 function fullHtml(S){const n=new Date(),[l]=exLeftHtml(S),x=S.cur||S.next;
-  return `<div class="fh">${S.sim?pad2(Math.floor(S.now/60)%24)+':'+pad2(Math.floor(S.now%60)):hmOf(n)}</div>${x?`<div class="fs" style="color:${S.cur?'#ffd166':'#9ec1ff'}">${S.cur?'':'下一節　'}${esc(x.s==='其他'?(x.r||'其他'):x.s)}${x.s!=='其他'&&x.r?'　'+esc(x.r):''}</div>`:''}<div class="fl" style="color:${S.cur&&S.left<=5?'#ff6b6b':S.cur&&S.left<=10?'#ffb347':'#fff'}">${l}</div>${S.cur?`<div class="fbar ${exBarCls(S)}"><i style="width:${exPct(S).toFixed(1)}%"></i></div>`:''}${S.cur&&S.next?`<div class="fn">下一節：${esc(exLabel(S.next))}　${esc(S.next.t1)}</div>`:''}<small>按任意鍵，或點一下螢幕，回到原畫面</small>`}
+  return `<div class="fh">${S.sim?pad2(Math.floor(S.now/60)%24)+':'+pad2(Math.floor(S.now%60)):hmOf(n)}</div>${x?`<div class="fs" style="color:${S.cur?'#ffd166':'#9ec1ff'}">${S.cur?'':'下一節　'}${esc(x.s==='其他'?(x.r||'其他'):x.s)}${x.s!=='其他'&&x.r?'　'+esc(x.r):''}</div>`:''}${x?'':`<div class="fl" style="color:#fff">${l}</div>`}${S.cur&&S.next?`<div class="fn">下一節：${esc(exLabel(S.next))}　${esc(S.next.t1)}</div>`:''}<small>按任意鍵，或點一下螢幕，回到原畫面</small>`}
 function openExFull(S0){const S=S0||exState();if(!S)return;let f=$('#exFull');if(!f){f=document.createElement('div');f.id='exFull';f.onclick=()=>{f.classList.remove('on');f._sim=false};document.body.appendChild(f)}f._sim=!!S0;f._t0=Date.now();f.innerHTML=fullHtml(S);f.classList.add('on')}
 let exPv=null;
 function closeExFull(){const f=$('#exFull');if(f&&f.classList.contains('on')){f.classList.remove('on');f._sim=false;return true}return false}
@@ -1548,7 +1548,7 @@ function previewExam(d){const E0=exDay(d);if(!E0)return toast('這天還沒有�
   pkOpen(box=>{box.innerHTML=`<h2 style="margin:0 0 6px">👁 預覽　${d.slice(5).replace('-','/')}（週${WD[dt.getDay()]}）<small style="font-size:15px;color:var(--mut);margin-left:8px">報到頁畫面（不影響真正的畫面）。右上「全螢幕考場模式」是考試中投影用的大時鐘版</small></h2>
   <div id="pvBox"></div>
   <div class="row" style="margin:8px 0;align-items:center"><b>模擬時間</b><input type="range" id="pvR" min="420" max="1080" step="1" value="${t0}" style="flex:1;min-width:260px"><b id="pvT" style="font-size:24px;min-width:70px"></b></div>
-  <div class="row" id="pvQ" style="margin-bottom:8px">${E0.items.map(x=>`<button class="chip" data-m="${mOf(x.t1)+3}">▶ ${esc(exLabel(x))} 進行中</button><button class="chip" data-m="${mOf(x.t2)-4}">⏰ ${esc(exLabel(x))} 剩 4 分</button>`).join('')}<button class="chip" data-m="${mOf(E0.items[E0.items.length-1].t2)+5}">🏁 全部考完</button></div>
+  <div class="row" id="pvQ" style="margin-bottom:8px">${E0.items.map(x=>`<button class="chip" data-m="${mOf(x.t1)+3}">▶ ${esc(exLabel(x))} 進行中</button>`).join('')}<button class="chip" data-m="${mOf(E0.items[E0.items.length-1].t2)+5}">🏁 全部考完</button></div>
   <div class="row"><button class="btn green" id="pvF">🖥 預覽全螢幕考場模式</button><button class="btn gray" id="pvX">關閉</button></div>`;
   const draw=()=>{const S=exState(d,exPv.m);$('#pvBox').innerHTML=S?exBoxHtml(S,dt):'';$('#pvT').textContent=pad2(Math.floor(exPv.m/60))+':'+pad2(exPv.m%60);$('#pvR').value=exPv.m};
   draw();
