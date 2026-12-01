@@ -174,7 +174,7 @@ table.st td.n{text-align:left;font-weight:800;white-space:nowrap}table.st td.z{c
 <header>
   <div id="clock">--:--</div>
   <div id="dateTxt"></div>
-  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v11-30d</span>
+  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-01a</span>
   <nav id="nav"></nav>
 </header>
 <div id="ztBar" style="display:none"></div>
@@ -1522,8 +1522,10 @@ function exBoxHtml(S,date){const E=S.E,[l,lc]=exLeftHtml(S),clk=pad2(Math.floor(
   ${E.note?`<div class="exn">📌 ${esc(E.note)}</div>`:''}</div></div>`}
 function renderExam(){const c=$('#exC');if(!c)return;const S=exState();if(!S){c.innerHTML='';return}
   if(c._sig===S.sig&&c.innerHTML)return;c.innerHTML=exBoxHtml(S,new Date());c._sig=S.sig}
-function fullHtml(S){const n=new Date(),[l]=exLeftHtml(S),x=S.cur||S.next;
-  return `<div class="fh">${S.sim?pad2(Math.floor(S.now/60)%24)+':'+pad2(Math.floor(S.now%60)):hmOf(n)}</div>${x?`<div class="fs" style="color:${S.cur?'#ffd166':'#9ec1ff'}">${S.cur?'':'下一節　'}${esc(x.s==='其他'?(x.r||'其他'):x.s)}${x.s!=='其他'&&x.r?'　'+esc(x.r):''}</div>`:''}${x?'':`<div class="fl" style="color:#fff">${l}</div>`}${S.cur&&S.next?`<div class="fn">下一節：${esc(exLabel(S.next))}　${esc(S.next.t1)}</div>`:''}<small>按任意鍵，或點一下螢幕，回到原畫面</small>`}
+function fullHtml(S){const n=new Date(),x=S.cur,clk=S.sim?pad2(Math.floor(S.now/60)%24)+':'+pad2(Math.floor(S.now%60)):hmOf(n);
+  const main=x?`<div class="fs" style="color:#ffd166">${esc(x.s==='其他'?(x.r||'其他'):x.s)}${x.s!=='其他'&&x.r?'　'+esc(x.r):''}</div>`:S.next?`<div class="fs" style="color:#9ec1ff">下課休息中</div>`:`<div class="fs" style="color:#9ec1ff">今天的考試結束了 👏</div>`;
+  const bot=x?`<div class="fl" style="color:${S.left<=5?'#ff6b6b':S.left<=10?'#ffb347':'#fff'}">本節剩 ${S.left} 分鐘</div>`:'';
+  return `<div class="fh">${clk}</div>${main}${bot}<small>按任意鍵，或點一下螢幕，回到原畫面</small>`}
 function openExFull(S0){const S=S0||exState();if(!S)return;let f=$('#exFull');if(!f){f=document.createElement('div');f.id='exFull';f.onclick=()=>{f.classList.remove('on');f._sim=false};document.body.appendChild(f)}f._sim=!!S0;f._t0=Date.now();f.innerHTML=fullHtml(S);f.classList.add('on')}
 let exPv=null;
 function closeExFull(){const f=$('#exFull');if(f&&f.classList.contains('on')){f.classList.remove('on');f._sim=false;return true}return false}
