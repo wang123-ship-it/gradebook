@@ -531,6 +531,8 @@
           <label><input type="checkbox" data-rankopt="school" style="width:auto;" onchange="setRankOpt(this)"> 校排名</label>
           <span id="entryRankStatus" style="color:#8a6d1f;"></span>
         </div>
+        <div class="row" style="margin-bottom:8px;"><button class="ghost" onclick="impToggle()" id="impBtn">⬆ 從 Excel 匯入／貼上成績</button><span class="msg" style="margin:0;">已經輸入在別的 Excel？不用照順序排，系統看欄位名稱自動判讀。</span></div>
+        <div id="impPanel" class="hidden" style="border:2px dashed #b9c6bf;border-radius:8px;padding:10px;margin-bottom:10px;background:#f7faf8;"></div>
         <div id="scoreEntryArea"></div>
         <div id="examLockedBanner" class="hidden" style="background:#fdf3d8;color:#8a6d1f;padding:10px;border-radius:6px;margin-top:8px;font-size:13px;">
           🔒 此考試成績已鎖定，畫面唯讀，無法修改。如需修改請先解鎖。
@@ -1025,7 +1027,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02b";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -1717,6 +1719,7 @@ function updateLockUI(){
 }
 function loadExamForEntry(){
   const examKey = document.getElementById("examSelect").value;
+  setTimeout(()=>{ if (typeof impState!=="undefined" && impState && document.getElementById("impBody") && document.getElementById("impBody").innerHTML) impRender(); },0);
   const exam = examsCache[examKey];
   currentExamIsMajor = !!(exam && exam.isMajor);
   currentExamLocked = !!(exam && exam.locked);
@@ -1745,6 +1748,170 @@ function loadExamForEntry(){
     });
   }
 }
+
+/* ============ 從 Excel／貼上匯入成績（只填進下方表格，按「儲存」才會寫入） ============ */
+const IMP_CLASS = "703";
+const IMP_ALIAS = { "國文":["國","國文","國語","語文","chinese"], "英文":["英","英文","英語","english"], "數學":["數","數學","math","mathematics"],
+  "自然":["自","自然","自然科學","science"], "地理":["地","地理","geography"], "歷史":["歷","歷史","history"], "公民":["公","公民","civics","公民與社會"] };
+let impState = null;
+function impNorm(h){ return String(h==null?"":h).replace(/[\s　]/g,"").toLowerCase(); }
+function impGuess(h){
+  const x = impNorm(h); if (!x) return "skip";
+  if (/^班級$/.test(x)) return "class";
+  if (/座號|^號$|^座$/.test(x)) return "seat";
+  if (/姓名|名字|^學生$/.test(x)) return "name";
+  if (/÷|輔助/.test(x)) return "skip";
+  if (/校排|全校|校名次/.test(x)) return "srank";
+  if (/總分|平均|班排|名次|排名|高標|低標|進退|輔助|÷/.test(x)) return "skip";
+  for (const [subj, al] of Object.entries(IMP_ALIAS)) if (al.includes(x)) return subj;
+  return "skip";
+}
+function impSavedMap(){ try{ return JSON.parse(localStorage.getItem("impColMap")||"{}"); }catch(e){ return {}; } }
+function impSaveMap(h, v){ try{ const m=impSavedMap(); m[impNorm(h)]=v; localStorage.setItem("impColMap", JSON.stringify(m)); }catch(e){} }
+function impToggle(){
+  const p = document.getElementById("impPanel"); p.classList.toggle("hidden");
+  if (!p.classList.contains("hidden") && !p.innerHTML.trim()) impRenderPanel();
+}
+function impRenderPanel(){
+  const p = document.getElementById("impPanel"); if (!p) return;
+  const locked = currentExamLocked, hasExam = !!document.getElementById("examSelect").value;
+  p.innerHTML = `
+    <div class="row"><input type="file" id="impFile" accept=".xlsx,.xls,.csv" onchange="impPickFile(this)">
+      <button class="ghost" onclick="impShowPaste()">📋 改用貼上（從 Excel 複製）</button></div>
+    <div id="impPaste" class="hidden" style="margin-top:6px;"><textarea id="impText" rows="5" style="width:100%;" placeholder="在 Excel 選取整個表格（含第一列欄位名稱）→ 複製 → 貼到這裡"></textarea>
+      <button onclick="impFromText()">解析貼上內容</button></div>
+    <div id="impBody" style="margin-top:8px;"></div>
+    ${!hasExam?'<div class="msg" style="color:#c62828;">請先在上方選擇或建立考試。</div>':''}${locked?'<div class="msg" style="color:#c62828;">此考試已鎖定，無法匯入。請先解鎖。</div>':''}`;
+}
+function impShowPaste(){ document.getElementById("impPaste").classList.toggle("hidden"); }
+function impPickFile(inp){
+  const f = inp.files[0]; if (!f) return;
+  loadXlsxLib().then(X=>f.arrayBuffer().then(buf=>{
+    const wb = X.read(buf,{type:"array"});
+    const sheets = wb.SheetNames.map(n=>({name:n, rows:X.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:null})}));
+    impStart(sheets);
+  })).catch(e=>{ document.getElementById("impBody").innerHTML = "<span style='color:#c62828'>讀不到這個檔案："+e.message+"</span>"; });
+}
+function impFromText(){
+  const t = document.getElementById("impText").value.replace(/\r/g,"");
+  const lines = t.split("\n").filter(l=>l.trim()!=="");
+  if (!lines.length) return;
+  const sep = lines[0].includes("\t") ? "\t" : ",";
+  impStart([{name:"貼上內容", rows:lines.map(l=>l.split(sep).map(c=>c.trim()===""?null:c.trim()))}]);
+}
+function impFindHeader(rows){
+  for (let i=0;i<Math.min(rows.length,12);i++){
+    const g = (rows[i]||[]).map(impGuess);
+    if ((g.includes("seat")||g.includes("name")) && g.some(x=>Object.keys(IMP_ALIAS).includes(x))) return i;
+  }
+  return -1;
+}
+function impStart(sheets){
+  const ok = sheets.map(s=>({...s, h:impFindHeader(s.rows)})).filter(s=>s.h>=0);
+  const body = document.getElementById("impBody");
+  if (!ok.length){ body.innerHTML = "<span style='color:#c62828'>找不到欄位名稱列：第一列（或前幾列）需要有「座號」（或「姓名」），以及科目名稱（國文、英文、數學…）。</span>"; impState=null; return; }
+  // 優先選：分頁名稱含 703，其次第一個
+  let pick = ok.findIndex(s=>String(s.name).includes(IMP_CLASS)); if (pick<0) pick = 0;
+  impState = { sheets: ok, si: pick };
+  impBuild();
+}
+function impBuild(){
+  const st = impState, sh = st.sheets[st.si], header = sh.rows[sh.h]||[];
+  const saved = impSavedMap();
+  st.cols = header.map((h,i)=>({ i, h: h==null?"":String(h), v: (saved[impNorm(h)] && impNorm(h)) ? saved[impNorm(h)] : impGuess(h) }));
+  st.keepBlank = true;
+  impRender();
+}
+function impAssignOptions(sel){
+  const opts = [["skip","（忽略）"],["seat","座號"],["name","姓名"],["class","班級"],...Object.keys(IMP_ALIAS).map(s=>[s,s]),["srank","校排名"]];
+  return opts.map(([v,t])=>`<option value="${v}" ${v===sel?"selected":""}>${t}</option>`).join("");
+}
+function impCompute(){
+  const st = impState, sh = st.sheets[st.si];
+  const by = {}; st.cols.forEach(c=>{ if (c.v!=="skip") (by[c.v]=by[c.v]||[]).push(c.i); });
+  const seatCol = (by.seat||[])[0], nameCol = (by.name||[])[0], classCol = (by.class||[])[0];
+  const stuBySeat = {}, stuByName = {};
+  activeStudents().forEach(([k,s])=>{ stuBySeat[s.no]=[k,s]; if (s.name) stuByName[String(s.name).replace(/\s/g,"")]=[k,s]; });
+  const res = { matched:[], unmatched:[], nameMismatch:[], bad:[], filteredOut:0, subjCount:{}, srank:0 };
+  const seen = {};
+  for (let r=sh.h+1;r<sh.rows.length;r++){
+    const row = sh.rows[r]||[];
+    if (classCol!=null){ const cv=String(row[classCol]||"").trim(); if (cv && !cv.includes(IMP_CLASS)){ res.filteredOut++; continue; } }
+    const sv = seatCol!=null ? parseFloat(row[seatCol]) : NaN;
+    const nv = nameCol!=null ? String(row[nameCol]||"").replace(/\s/g,"") : "";
+    if (isNaN(sv) && !nv) continue;
+    let hit = !isNaN(sv) ? stuBySeat[sv] : null, label = !isNaN(sv)? "座號 "+sv : nv;
+    if (!hit && isNaN(sv) && nv) hit = stuByName[nv];
+    if (!hit){ res.unmatched.push(label); continue; }
+    if (seen[hit[0]]){ res.bad.push(label+" 重複，採用第一筆"); continue; } seen[hit[0]]=1;
+    if (nv && hit[1].name && String(hit[1].name).replace(/\s/g,"")!==nv) res.nameMismatch.push(`座號 ${hit[1].no}：名單「${hit[1].name}」≠ 檔案「${row[nameCol]}」`);
+    const vals = {};
+    Object.keys(IMP_ALIAS).forEach(sub=>{ const ci=(by[sub]||[])[0]; if (ci==null) return;
+      const raw = row[ci]; const n = raw==null||raw===""?null:parseFloat(raw);
+      if (n==null||isNaN(n)){ vals[sub]=null; return; }
+      if (n<0||n>100) res.bad.push(`${label} ${sub}：${n} 超出 0～100，已略過`); else { vals[sub]=n; res.subjCount[sub]=(res.subjCount[sub]||0)+1; } });
+    let sr = null; if ((by.srank||[])[0]!=null){ const n=parseFloat(row[by.srank[0]]); if (!isNaN(n)&&n>=1){ sr=n; res.srank++; } }
+    res.matched.push({ key:hit[0], no:hit[1].no, name:hit[1].name, vals, sr });
+  }
+  return res;
+}
+function impRender(){
+  const st = impState, body = document.getElementById("impBody"), res = impCompute(); st.res = res;
+  const locked = currentExamLocked, hasExam = !!document.getElementById("examSelect").value;
+  const dup = {}; st.cols.forEach(c=>{ if (c.v!=="skip" && !["class"].includes(c.v)) dup[c.v]=(dup[c.v]||0)+1; });
+  const dupMsg = Object.keys(dup).filter(k=>dup[k]>1).map(k=>`「${k==="seat"?"座號":k==="name"?"姓名":k==="srank"?"校排名":k}」被指定了多欄，只採用第一欄`);
+  const noSubj = !Object.keys(IMP_ALIAS).some(s=>st.cols.some(c=>c.v===s));
+  body.innerHTML = `
+    ${st.sheets.length>1?`<div class="row" style="margin-bottom:6px;"><b>分頁：</b><select onchange="impState.si=+this.value;impBuild()">${st.sheets.map((s,i)=>`<option value="${i}" ${i===st.si?"selected":""}>${s.name}</option>`).join("")}</select><span class="msg" style="margin:0;">已自動選最像 ${IMP_CLASS} 班的分頁</span></div>`:""}
+    <b>① 欄位對應</b><span class="msg" style="margin:0 0 0 6px;">系統已依欄位名稱判讀，認錯的可在下拉改；改過會記住。</span>
+    <div style="overflow:auto;max-height:230px;margin:4px 0;"><table><thead><tr><th>檔案欄位</th><th>範例</th><th>對應成</th></tr></thead><tbody>
+    ${st.cols.filter(c=>c.h!==""||false).map(c=>{ const sample=(impState.sheets[impState.si].rows[impState.sheets[impState.si].h+1]||[])[c.i]; return `<tr><td>${esc2(c.h)}</td><td>${esc2(sample==null?"":sample)}</td><td><select data-ci="${c.i}" onchange="impSetCol(${c.i},this.value)">${impAssignOptions(c.v)}</select></td></tr>`; }).join("")}
+    </tbody></table></div>
+    <b>② 檢查結果</b>
+    <div style="margin:4px 0;line-height:1.7;">
+      ✅ 對應到 <b>${res.matched.length}</b> 位學生${res.srank?`，含校排名 ${res.srank} 位`:""}；各科有分數人數：${Object.keys(IMP_ALIAS).filter(s=>res.subjCount[s]).map(s=>s+" "+res.subjCount[s]).join("、")||"無"}
+      ${res.filteredOut?`<br>↪ 已略過其他班資料 ${res.filteredOut} 列`:""}
+      ${res.unmatched.length?`<br><span style="color:#c62828;">✖ 找不到對應的學生（${res.unmatched.length}）：${res.unmatched.slice(0,12).map(esc2).join("、")}${res.unmatched.length>12?"…":""}</span>`:""}
+      ${res.nameMismatch.length?`<br><span style="color:#e8890c;">⚠ 姓名與座號不符（請確認座號是否對）：${res.nameMismatch.slice(0,6).map(esc2).join("；")}</span>`:""}
+      ${res.bad.length?`<br><span style="color:#e8890c;">⚠ ${res.bad.slice(0,6).map(esc2).join("；")}</span>`:""}
+      ${dupMsg.length?`<br><span style="color:#e8890c;">⚠ ${dupMsg.join("；")}</span>`:""}
+      ${noSubj?`<br><span style="color:#c62828;">✖ 沒有任何欄位被認成科目，請在上表指定。</span>`:""}
+    </div>
+    <label style="display:block;margin:4px 0;"><input type="checkbox" style="width:auto;" ${st.keepBlank?"checked":""} onchange="impState.keepBlank=this.checked"> 檔案裡空白的格子，不要蓋掉表格中已有的分數（建議勾選）</label>
+    <div class="row"><button onclick="impApply()" ${(!hasExam||locked||!res.matched.length)?"disabled":""}>✔ 套用到下方表格</button>
+      <span class="msg" style="margin:0;">套用只是「填入表格」，確認沒問題後再按下方 💾 儲存，才會真正寫入。</span></div>
+    <div class="msg" id="impMsg"></div>`;
+}
+function esc2(t){ return String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function impSetCol(i,v){
+  const c = impState.cols.find(x=>x.i===i); c.v = v; impSaveMap(c.h, v); impRender();
+}
+function impApply(){
+  const st = impState, res = st.res; let n=0, srn=0;
+  if (!document.getElementById("examSelect").value){ return; }
+  if (currentExamLocked){ document.getElementById("impMsg").innerHTML = "<span style='color:#c62828'>此考試已鎖定</span>"; return; }
+  res.matched.forEach(m=>{
+    Object.entries(m.vals).forEach(([sub,v])=>{
+      const inp = document.querySelector(`input[data-stu="${m.key}"][data-subj="${sub}"]`); if (!inp) return;
+      if (v==null){ if (!st.keepBlank){ inp.value=""; } return; }
+      inp.value = v; n++;
+    });
+  });
+  updateEntryStats();
+  let extra = "";
+  if (res.srank){
+    const examKey = document.getElementById("examSelect").value, sel = document.getElementById("srExamSelect");
+    if (examsCache[examKey] && examsCache[examKey].isMajor){
+      sel.value = examKey; loadSchoolRankEntry();
+      setTimeout(()=>{ res.matched.forEach(m=>{ if (m.sr==null) return; const i=document.querySelector(`.srInput[data-stu="${m.key}"]`); if (i){ i.value=m.sr; srn++; } });
+        document.getElementById("impMsg").innerHTML += `<br>🏫 已把 ${srn} 位的校排名填進下方「校排名補登」，請到那裡按「儲存校排名」。`; }, 450);
+      extra = "";
+    } else extra = "<br><span style='color:#e8890c;'>⚠ 這次考試不是「段考」，校排名沒有填入。</span>";
+  }
+  document.getElementById("impMsg").innerHTML = `<span style="color:#2e7d32;">✔ 已填入 ${n} 筆分數（${res.matched.length} 位學生）。請檢查下方表格，確認後按 💾 儲存本次成績。</span>${extra}`;
+  document.getElementById("scoreEntryArea").scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+
 function lockExam(){
   const examKey = document.getElementById("examSelect").value;
   if (!examKey) return;
