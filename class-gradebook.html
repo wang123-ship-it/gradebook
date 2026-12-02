@@ -247,7 +247,12 @@
   .card4 .st-rkd{ font-size:17px !important; padding:2px 6px !important; margin-top:1mm !important; line-height:1.25; }
   .card4.c6 .st-rkd{ font-size:15px !important; }
   .fp-bars .st-rkd{ font-size:16px; padding:2px 6px; }
-  .card4 .st-progline{ font-size:15px !important; line-height:1.35; }
+  .card4 .st-progline{ font-size:15px !important; line-height:1.35; margin-top:2mm !important; }
+  .card4 .st-total{ margin-top:2.5mm !important; line-height:1.5; }
+  .card4 .st-rank{ margin-top:2.5mm !important; line-height:1.4; }
+  .card4 .st-rkd{ margin-top:2.2mm !important; line-height:1.4; }
+  .card4.c6 .st-total, .card4.c6 .st-rank, .card4.c6 .st-rkd, .card4.c6 .st-progline{ margin-top:1.6mm !important; }
+  .fp-bars .st-rank, .fp-bars .st-rkd{ margin-top:2.5mm; }
   .card4 .st-prog{ font-weight:800; padding:1px 6px; }
   .card4.c6 .st-progline{ font-size:13px !important; }
   .full-page .st-progline, .fp-bars .st-prog{ font-size:15px; }
@@ -1037,7 +1042,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02f";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02g";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -2786,7 +2791,7 @@ function radarSvg(labels, cur, prev, px){
 // 評語：回傳 {hl, imp, act, hlS, actS, ups, lines:{subj:text}}
 // 亮點仍依班級位置色塊；各科描述與小行動依「該科平均分數區間」，小行動取最低 3 科（81分以上的科目只在全部都 81+ 時取最低 1 科）
 const fmtSubj = s=>`<b><u>${s}</u></b>`;
-function buildComment(r, data, prevBands){
+function buildComment(r, data, prevBands, rankD){
   const subs = data.subjects.map(x=>x.subj).filter(s=> r.per[s].avg!==null && SUBJ_TXT[s]);
   if (subs.length<3) return null;
   const info = subs.map(s=>({ s, b: subjBandOf(r.per[s]), ratio: r.per[s].rank/r.per[s].rankTotal, avg: r.per[s].avg, tier: scoreTier(r.per[s].avg) }));
@@ -2795,7 +2800,11 @@ function buildComment(r, data, prevBands){
   const spread = worstB.b - best.b;
   const S = best.s;
   let hl, hlS, imp;
-  if (spread<=1){
+  const downs0 = prevBands ? subs.filter(s=> prevBands[s]!==undefined && prevBands[s]!==null && subjBandOf(r.per[s]) > prevBands[s]) : [];
+  const declined = downs0.length>0 || (rankD!=null && rankD<0);
+  if (spread<=1 && declined){
+    hl="各科基礎都還在，這次的起伏是可以補回來的。"; hlS="基礎還在、可以補回來";
+  } else if (spread<=1){
     if (worstB.b<=1){ hl="各科表現都很出色，整體相當穩定，繼續保持。"; hlS="各科都很出色、整體穩定"; }
     else if (worstB.b<=3){ hl="各科發展均衡，沒有明顯弱科，基礎很扎實。"; hlS="各科發展均衡、基礎扎實"; }
     else { hl="每一科都已有基礎，穩定練習就能一起往上。"; hlS="各科基礎已建立，穩定練習會進步"; }
@@ -2812,7 +2821,25 @@ function buildComment(r, data, prevBands){
   act = focus.map(x=>`${fmtSubj(x.s)}：${SUBJ_TXT[x.s].t[x.tier].f}`);
   actS = focus.map(x=>`${fmtSubj(x.s)}：${SUBJ_TXT[x.s].t[x.tier].s}`);
   const ups = prevBands ? subs.filter(s=> prevBands[s]!==undefined && prevBands[s]!==null && subjBandOf(r.per[s]) < prevBands[s]) : [];
-  if (ups.length) hl += `（${ups.map(fmtSubj).join("、")}比上次段考更進一步 👏）`;
+  const downs = downs0;
+  const hv = Array.from(String(r.stuKey)).reduce((a,c)=>a+c.charCodeAt(0),0);
+  const pick = a=> a[hv % a.length];
+  const addH = (long,short)=>{ hl += "<br>"+long; if (short) hlS += "；"+short; };
+  if (ups.length){
+    addH(pick([ "📈 有科目的位置比上次往前，努力看得見，繼續保持這個節奏！",
+                "📈 進步的科目證明方法有效，把同樣的做法用到其他科目，會更亮眼。",
+                "📈 這次有科目往前一步，是踏實練習的成果，給自己一個肯定！" ]), "有科目進步，繼續加油");
+  }
+  if (downs.length){
+    addH(`⚠️ ${downs.map(fmtSubj).join("、")}比上次退步，要警惕：先把錯題訂正、補回基礎，下次才追得回來。`, `⚠️ ${downs.map(fmtSubj).join("、")}退步要留意`);
+  }
+  if (rankD!=null && rankD>0){
+    addH(pick([ "🏅 班排比上次前進，名次往前代表努力正在發酵，穩穩累積就會更好！",
+                "🏅 班排進步了，這是用時間換來的成果，繼續維持讀書的節奏！" ]), "班排進步，繼續加油");
+  } else if (rankD!=null && rankD<0){
+    addH(pick([ "⚠️ 班排比上次後退，代表別人進步得更快，不能鬆懈，請檢討讀書方法與時間安排。",
+                "⚠️ 班排退步了，要警惕：回頭看看哪些題型失分，優先補回，下次才能把名次追回來。" ]), "⚠️ 班排退步要警惕");
+  }
   const lines = {};
   info.forEach(x=>{ lines[x.s] = SUBJ_TXT[x.s].t[x.tier].d; });
   return { hl, imp, act, hlS, actS, ups, lines };
@@ -2905,7 +2932,9 @@ function prepPersonalReports(){
 function personalExtras(r, ctx){
   const subjList = ctx.data.subjects.map(x=>x.subj);
   const prev = calcPrevBands(r.stuKey, examsCache, ctx.allScores, ctx.start, subjList);
-  const cm = ctx.withComment ? buildComment(r, ctx.data, prev ? prev.bands : null) : null;
+  let rankD = null;
+  try{ if (rankOptInCache[r.stuKey] && readPersonalOpts().classRank && r.rank!==null){ const pv = prevClassRankOf(r.stuKey, ctx.start); if (pv) rankD = pv.rank - r.rank; } }catch(e){}
+  const cm = ctx.withComment ? buildComment(r, ctx.data, prev ? prev.bands : null, rankD) : null;
   const cur = subjList.map(s=> subjPR(r.per[s]));
   const prevVals = prev ? subjList.map(s=> prev.vals[s]||0) : null;
   return { subjList, prev, cm, cur, prevVals };
