@@ -137,8 +137,8 @@
   .st-total{ margin-top:2px; font-size:11px; }
   .st-progline{ min-height:13px; font-size:10px; }
   .st-prog{ font-weight:700; padding:0 4px; border-radius:8px; }
-  .st-prog.up{ background:#e8f5e9; color:#2e7d32; }
-  .st-prog.down{ background:#fff3e0; color:#c96a3e; }
+  .st-prog.up{ background:#fdecea; color:#c62828; }
+  .st-prog.down{ background:#e8f5e9; color:#2e7d32; }
   .st-praise{ font-size:8.5px; line-height:1.3; color:#7a5a00; background:#fff6d6; border:1px solid #e6c458; border-radius:3px; padding:1px 3px; margin-top:1px; }
   .fp-praise{ background:#fff6d6; border:2px solid #e6c458; border-radius:6px; padding:3mm 4mm; margin:3mm 0; font-size:14px; line-height:1.6; color:#6b4f00; text-align:center; }
   .card4-page{ width:198mm; max-width:100%; display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:var(--card-h,140mm); padding-top:var(--page-top,0mm); gap:0; margin-bottom:12px; page-break-after:always; }
@@ -150,8 +150,8 @@
   .card4 .st-cm{ background:#fbf9f1; border-left:3px solid #c9a24a; border-radius:2px; padding:1.5mm 2mm; margin-top:1.5mm; }
   .card4 .st-cm u{ text-underline-offset:2px; text-decoration-thickness:1px; }
   .rd-leg{ font-size:8px; line-height:1.2; color:#666; text-align:center; margin-top:0.5mm; }
-  .pos-up{ color:#2e7d32; font-size:10px; font-weight:700; margin-left:2px; }
-  .pos-down{ color:#c96a3e; font-size:10px; font-weight:700; margin-left:2px; }
+  .pos-up{ color:#d32f2f; font-size:10px; font-weight:700; margin-left:2px; }
+  .pos-down{ color:#2e7d32; font-size:10px; font-weight:700; margin-left:2px; }
   .c4-note{ font-size:8px; color:#777; }
   .card4 .st-progline{ min-height:0; }
   .card4 .st-table{ table-layout:fixed; }
@@ -181,8 +181,8 @@
   .ct-table th, .ct-table td{ border:1px solid #cfd8d3; font-size:9.5px; padding:0 1px; text-align:center; line-height:1.5; }
   .ct-table th{ background:#e8f0ec; font-weight:700; }
   .ct-table th.ct-l{ width:13mm; font-size:8.5px; }
-  .ct-up{ color:#2e7d32; font-weight:700; }
-  .ct-down{ color:#c96a3e; font-weight:700; }
+  .ct-up{ color:#d32f2f; font-weight:700; }
+  .ct-down{ color:#2e7d32; font-weight:700; }
   .ct-flat{ color:#607d8b; }
   .st-rank{ font-size:9px; color:#8a6d1f; background:#fdf3d8; padding:0 3px; border-radius:3px; margin-top:1px; }
   .slip-page{ display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:var(--slip-h,34mm); padding-top:var(--page-top,0mm); margin-bottom:12px; page-break-after:always; }
@@ -242,7 +242,7 @@
   .fp-table .st-rg{ font-size:11px; }
   .st-rk-note{ font-size:9px; font-weight:400; }
   .st-rkd{ font-size:11px; font-weight:800; padding:1px 4px; margin-top:1px; border-radius:3px; }
-  .st-rkd.up{ background:#e8f5e9; color:#2e7d32; } .st-rkd.down{ background:#fff3e0; color:#c25e00; } .st-rkd.same{ background:#eef2f0; color:#2f5d50; }
+  .st-rkd.up{ background:#fdecea; color:#c62828; } .st-rkd.down{ background:#e8f5e9; color:#2e7d32; } .st-rkd.same{ background:#eef2f0; color:#2f5d50; }
   .st-rkd-s{ font-size:.62em; font-weight:400; margin-left:4px; }
   .card4 .st-rkd{ font-size:17px !important; padding:2px 6px !important; margin-top:1mm !important; line-height:1.25; }
   .card4.c6 .st-rkd{ font-size:15px !important; }
@@ -253,6 +253,40 @@
   .card4 .st-rkd{ margin-top:2.2mm !important; line-height:1.4; }
   .card4.c6 .st-total, .card4.c6 .st-rank, .card4.c6 .st-rkd, .card4.c6 .st-progline{ margin-top:1.6mm !important; }
   .fp-bars .st-rank, .fp-bars .st-rkd{ margin-top:2.5mm; }
+  /* ===== 完整個人頁：所有文字至少 16px（＝Word 12pt） ===== */
+  .full-page{ font-size:16px; line-height:1.45; }
+  .full-page .fp-total{ font-size:21px; line-height:1.5; } .full-page .fp-total b{ font-size:24px; }
+  .full-page .fp-bars .st-rank{ font-size:26px !important; } .full-page .st-rk-note{ font-size:16px; }
+  .full-page .fp-bars .st-rkd{ font-size:22px !important; } .full-page .st-rkd-s{ font-size:16px; }
+  .full-page .fp-bars .st-progline, .full-page .fp-bars .st-prog{ font-size:18px; }
+  .full-page .st-range{ font-size:16px; }
+  .full-page .fp-head h3{ font-size:22px; display:flex; justify-content:space-between; align-items:baseline; margin:0 0 2px; }
+  .full-page .fp-who{ font-size:18px; font-weight:400; color:#222; } .full-page .fp-who b{ font-size:22px; }
+  .full-page{ line-height:1.3; padding:3mm 6mm; }
+  .full-page .fp-top{ margin:2mm 0; gap:6mm; }
+  .full-page .fp-bar{ margin-bottom:2px; } .full-page .fp-bv .band-badge{ line-height:1.2; }
+  .full-page .fp-bars .st-rank{ margin-top:1.5mm; } .full-page .fp-bars .st-rkd{ margin-top:1.2mm; }
+  .full-page .fp-total{ margin-top:4px !important; }
+  .full-page .fp-table{ margin-bottom:2mm; } .full-page .fp-table th, .full-page .fp-table td{ padding:1px 5px; }
+  .full-page .ct-wrap{ margin:1mm 0; }
+  .full-page .fp-cm{ padding:2mm 4mm; } .full-page .fp-cm div{ margin-bottom:1mm; }
+  .full-page .fp-foot{ margin-top:2mm; }
+  .full-page{ height:275mm; } .full-page .ct-table th, .full-page .ct-table td{ line-height:1.1; } .full-page .ct-cap{ margin-bottom:0; line-height:1.2; } .full-page .fp-praise{ line-height:1.3; }
+  .full-page .fp-table td, .full-page .fp-table th{ line-height:1.2; } .full-page .fp-cm{ line-height:1.25; } .full-page .fp-bar{ margin-bottom:1px; } .full-page .fp-top{ margin:1mm 0; }
+  .full-page .fp-praise{ margin:1.5mm 0; padding:1.5mm 4mm; }
+  .full-page .fp-bl{ width:44px; } .full-page .fp-bv{ width:130px; }
+  .full-page .band-badge{ font-size:16px; padding:0 8px; white-space:nowrap; }
+  .full-page .fp-track{ height:14px; }
+  .full-page .fp-table th, .full-page .fp-table td{ font-size:16px; padding:2px 5px; }
+  .full-page .fp-table .st-rg, .full-page .st-rg{ font-size:16px; }
+  .full-page .fp-s{ width:52px; }
+  .full-page .fp-cm, .full-page .fp-cmr, .full-page .fp-cmt, .full-page .fp-act, .full-page .fp-foot, .full-page .fp-praise{ font-size:16px; }
+  .full-page .fp-praise b{ font-size:18px !important; }
+  .full-page .sp-blk, .full-page .sp-b{ font-size:16px; }
+  .full-page .ct-cap, .full-page .ct-cap span{ font-size:16px; }
+  .full-page .ct-table th, .full-page .ct-table td, .full-page .ct-table th.ct-l{ font-size:16px; }
+  .full-page .ct-table th.ct-l{ width:22mm; }
+  .full-page .cm-x{ font-size:16px; }
   .card4 .st-prog{ font-weight:800; padding:1px 6px; }
   .card4.c6 .st-progline{ font-size:13px !important; }
   .full-page .st-progline, .fp-bars .st-prog{ font-size:15px; }
@@ -927,7 +961,7 @@ const ADMIN_PASSWORD = "Futeng703!2026"; // Firebase 尚未存過密碼時的預
 const SUBJECTS = ["國文","英文","數學","自然","地理","歷史","公民"];
 let subjectOrder = [...SUBJECTS];
 
-const BAND_LABELS = ["前10%","前11～20%","前21～40%","前41～60%","60%以後"];
+const BAND_LABELS = ["前10%","前11～20%","前21～40%","前41～60%","前60%以後"];
 
 /* ---------- 工具函式 ---------- */
 function genToken(){ return Math.random().toString(36).slice(2,10); }
@@ -1042,7 +1076,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02h";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02i";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -2849,7 +2883,11 @@ function buildComment(r, data, prevBands, rankD, schoolD){
     if (declined){ hl=""; hlS=""; }
     else if (worstB.b<=1){ hl="各科表現都很出色，整體相當穩定，繼續保持。"; hlS="各科都很出色、整體穩定"; }
     else if (worstB.b<=3){ hl="各科發展均衡，沒有明顯弱科，基礎很扎實。"; hlS="各科發展均衡、基礎扎實"; }
-    else { hl="每一科都已有基礎，穩定練習就能一起往上。"; hlS="各科基礎已建立，穩定練習會進步"; }
+    else {
+      const lw = info.slice().sort((a,b)=> a.avg-b.avg)[0];
+      hl = `目前有科目落在班級後段，先把基礎補穩：${fmtSubj(lw.s)}：${SUBJ_TXT[lw.s].t[lw.tier].s}`;
+      hlS = `弱科先補基礎：${fmtSubj(lw.s)}`;
+    }
   } else {
     hl = `${fmtSubj(S)}：${SUBJ_TXT[S].strong}`; hlS = `${fmtSubj(S)}（${SUBJ_TXT[S].ab}）`;
   }
@@ -3185,18 +3223,18 @@ function generateFullReports(){
         if (pg){ if (pg.text) progHtml += `<span class="st-prog ${pg.kind}">${pg.text}</span> `; if (pg.record) progHtml += `<span class="st-prog up">🏆 創個人新高</span> `; }
       }
       if (ex.cm && ex.cm.ups.length) progHtml += `<span class="st-prog up">👏 進步科目：${ex.cm.ups.join("、")}</span>`;
-      const radar = (opt.band && ex.subjList.length>=3) ? `<div style="text-align:center;">${radarSvg(ex.subjList, ex.cur, ex.prevVals, 260)}<div style="font-size:11px;color:#555;">━ 這次　<span style="color:#9aa5a0;">┅ 上次段考</span></div></div>` : "";
+      const radar = (opt.band && ex.subjList.length>=3) ? `<div style="text-align:center;">${radarSvg(ex.subjList, ex.cur, ex.prevVals, 260)}<div style="font-size:16px;color:#555;">━ 這次　<span style="color:#9aa5a0;">┅ 上次段考</span></div></div>` : "";
       const cmBox = cmBoxHtml(r, ex.cm, true); const spb = sprintBlock(r);
       html += `<div class="full-page" data-stu="${r.stuKey}"${spb.attr}${idx===selRows.length-1?' style="page-break-after:auto;"':""}>
-        <div class="fp-head"><h3>703班 個人學習報告</h3><div><b style="font-size:18px;">${r.name}</b>（座號 ${r.no}）<span class="st-range">　區間 ${start} ～ ${end}</span></div></div>
-        <div class="fp-top">${radar}<div class="fp-bars">${opt.band?'<div style="font-size:12px;font-weight:700;margin-bottom:4px;">各科班級內位置</div>':''}${bars}
-          <div style="margin-top:8px;font-size:13px;">總分 <b>${r.total===null?'-':r.total.toFixed(0)}</b>　平均 <b>${r.avg===null?'-':r.avg.toFixed(1)}</b>${(opt.band && rankOptInCache[r.stuKey])?'　整體 '+(r.rank===null?'-':bandBadgeHtml(r.rank,r.rankTotal)):''}</div>${rankLineHtml(r, r.stuKey, opt, schoolRankData, start, end)}
+        <div class="fp-head"><h3>703班 個人學習報告<span class="fp-who"><b>${r.name}</b>（座號 ${r.no}）<span class="st-range">　${start} ～ ${end}</span></span></h3></div>
+        <div class="fp-top">${radar}<div class="fp-bars">${opt.band?'<div style="font-size:16px;font-weight:700;margin-bottom:4px;">各科班級內位置</div>':''}${bars}
+          <div class="fp-total" style="margin-top:8px;">總分 <b>${r.total===null?'-':r.total.toFixed(0)}</b>　平均 <b>${r.avg===null?'-':r.avg.toFixed(1)}</b>${(opt.band && rankOptInCache[r.stuKey])?'　整體 '+(r.rank===null?'-':bandBadgeHtml(r.rank,r.rankTotal)):''}</div>${rankLineHtml(r, r.stuKey, opt, schoolRankData, start, end)}
           <div style="margin-top:4px;">${progHtml}</div></div></div>
         ${praiseHtml(r,opt).full}
         ${opt.classTable ? classTableHtml(buildClassTable(ctx), ex.subjList, false) : ""}
         <table class="fp-table"><thead><tr><th>科目</th><th>成績</th><th>平均</th><th>學習描述</th></tr></thead><tbody>${tbl}</tbody></table>
         ${cmBox}${spb.html}
-        <div class="fp-foot"><div>老師的話：＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿</div><div style="margin-top:6mm;">＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿</div><div style="margin-top:6mm;text-align:right;">家長簽名：＿＿＿＿＿＿＿＿＿＿＿</div></div>
+        <div class="fp-foot"><div style="text-align:right;">家長簽名：＿＿＿＿＿＿＿＿＿＿＿</div></div>
       </div>`;
     });
     html += `<div class="row no-print" style="margin-top:10px;"><button onclick="printReport()">🖨️ 列印全班完整個人頁</button></div>`;
