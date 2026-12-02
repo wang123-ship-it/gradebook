@@ -1027,7 +1027,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02b";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02c";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -1806,9 +1806,33 @@ function impFindHeader(rows){
   }
   return -1;
 }
+function impHeaderlessGuess(rows){
+  const data=rows.filter(r=>r&&r.some(c=>c!=null&&c!==""));
+  if(!data.length) return null;
+  const nC=Math.max(...data.map(r=>r.length));
+  const colv=i=>data.map(r=>r[i]).filter(x=>x!=null&&x!=="");
+  const isInt=v=>/^\d{1,2}$/.test(String(v).trim());
+  const isName=v=>/^[\u4e00-\u9fa5·]{2,5}$/.test(String(v).trim());
+  const isNumV=v=>v!=null&&v!==""&&isFinite(v);
+  const guess={};let seat=-1,name=-1,k=0;const order=Object.keys(IMP_ALIAS);
+  for(let i=0;i<nC;i++){
+    const c=colv(i); if(!c.length) continue;
+    const ints=c.filter(isInt).length/c.length, nm=c.filter(isName).length/c.length, nu=c.filter(isNumV).length/c.length;
+    if(seat<0&&ints>=.8&&new Set(c.map(x=>String(x).trim())).size>=c.length*.8){seat=i;guess[i]="seat";continue}
+    if(name<0&&nm>=.8){name=i;guess[i]="name";continue}
+    if(nu>=.5){guess[i]=order[k]||"skip";k++;continue}
+    guess[i]="skip";
+  }
+  if(seat<0&&name<0) return null;
+  if(k===0) return null;
+  return {guess,nC};
+}
 function impStart(sheets){
   const ok = sheets.map(s=>({...s, h:impFindHeader(s.rows)})).filter(s=>s.h>=0);
   const body = document.getElementById("impBody");
+  if (!ok.length){
+    for (const s of sheets){ const g = impHeaderlessGuess(s.rows); if (g){ ok.push({...s, h:-1, headerless:true, guess:g.guess, nC:g.nC}); break; } }
+  }
   if (!ok.length){ body.innerHTML = "<span style='color:#c62828'>找不到欄位名稱列：第一列（或前幾列）需要有「座號」（或「姓名」），以及科目名稱（國文、英文、數學…）。</span>"; impState=null; return; }
   // 優先選：分頁名稱含 703，其次第一個
   let pick = ok.findIndex(s=>String(s.name).includes(IMP_CLASS)); if (pick<0) pick = 0;
@@ -1818,7 +1842,8 @@ function impStart(sheets){
 function impBuild(){
   const st = impState, sh = st.sheets[st.si], header = sh.rows[sh.h]||[];
   const saved = impSavedMap();
-  st.cols = header.map((h,i)=>({ i, h: h==null?"":String(h), v: (saved[impNorm(h)] && impNorm(h)) ? saved[impNorm(h)] : impGuess(h) }));
+  if (sh.headerless) st.cols = Array.from({length:sh.nC},(_,i)=>({ i, h:"第"+(i+1)+"欄", v: sh.guess[i]||"skip" }));
+  else st.cols = header.map((h,i)=>({ i, h: h==null?"":String(h), v: (saved[impNorm(h)] && impNorm(h)) ? saved[impNorm(h)] : impGuess(h) }));
   st.keepBlank = true;
   impRender();
 }
@@ -1855,6 +1880,7 @@ function impCompute(){
   }
   return res;
 }
+function sh0(){ return impState.sheets[impState.si]; }
 function impRender(){
   const st = impState, body = document.getElementById("impBody"), res = impCompute(); st.res = res;
   const locked = currentExamLocked, hasExam = !!document.getElementById("examSelect").value;
@@ -1863,6 +1889,7 @@ function impRender(){
   const noSubj = !Object.keys(IMP_ALIAS).some(s=>st.cols.some(c=>c.v===s));
   body.innerHTML = `
     ${st.sheets.length>1?`<div class="row" style="margin-bottom:6px;"><b>分頁：</b><select onchange="impState.si=+this.value;impBuild()">${st.sheets.map((s,i)=>`<option value="${i}" ${i===st.si?"selected":""}>${s.name}</option>`).join("")}</select><span class="msg" style="margin:0;">已自動選最像 ${IMP_CLASS} 班的分頁</span></div>`:""}
+    ${sh0().headerless?'<div style="background:#fff3cd;border:1px solid #e0c27a;border-radius:6px;padding:6px 10px;margin-bottom:6px;color:#8a5a00;"><b>⚠ 貼上的內容沒有欄位名稱列。</b>我依內容猜：整數欄＝座號、中文名字欄＝姓名、其餘數字欄依「國文→英文→數學→自然→地理→歷史→公民」的順序排。<b>請看下表「範例」確認每一欄是哪一科，不對的用下拉改。</b></div>':''}
     <b>① 欄位對應</b><span class="msg" style="margin:0 0 0 6px;">系統已依欄位名稱判讀，認錯的可在下拉改；改過會記住。</span>
     <div style="overflow:auto;max-height:230px;margin:4px 0;"><table><thead><tr><th>檔案欄位</th><th>範例</th><th>對應成</th></tr></thead><tbody>
     ${st.cols.filter(c=>c.h!==""||false).map(c=>{ const sample=(impState.sheets[impState.si].rows[impState.sheets[impState.si].h+1]||[])[c.i]; return `<tr><td>${esc2(c.h)}</td><td>${esc2(sample==null?"":sample)}</td><td><select data-ci="${c.i}" onchange="impSetCol(${c.i},this.value)">${impAssignOptions(c.v)}</select></td></tr>`; }).join("")}
@@ -1884,7 +1911,7 @@ function impRender(){
 }
 function esc2(t){ return String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 function impSetCol(i,v){
-  const c = impState.cols.find(x=>x.i===i); c.v = v; impSaveMap(c.h, v); impRender();
+  const c = impState.cols.find(x=>x.i===i); c.v = v; if (!sh0().headerless) impSaveMap(c.h, v); impRender();
 }
 function impApply(){
   const st = impState, res = st.res; let n=0, srn=0;
