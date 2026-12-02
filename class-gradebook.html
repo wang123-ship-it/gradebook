@@ -1027,7 +1027,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02c";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02d";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -1617,11 +1617,13 @@ function renderScoreEntryTable(){
   let html = "<table><thead><tr><th>座號</th><th>姓名</th>";
   SUBJECTS.forEach(s=> html += `<th>${s}</th>`);
   html += "<th>總分</th><th>平均</th><th>班排名</th>";
+  if (currentExamIsMajor) html += "<th title='校排名＋與上一次段考相比的進退（在下方「校排名補登」輸入）'>校排</th>";
   html += "</tr></thead><tbody>";
   activeStudents().sort((a,b)=>(a[1].no||0)-(b[1].no||0)).forEach(([key, s])=>{
     html += `<tr><td>${s.no}</td><td>${s.name}</td>`;
     SUBJECTS.forEach(sub=> html += `<td><input type="number" min="0" max="100" data-stu="${key}" data-subj="${sub}" class="scoreInput" ${disabledAttr}></td>`);
     html += `<td class="calcTotal" data-stu="${key}" style="font-weight:700;">-</td><td class="calcAvg" data-stu="${key}">-</td><td class="calcRank" data-stu="${key}" style="font-weight:700;color:#2f5d50;">-</td>`;
+    if (currentExamIsMajor) html += `<td class="calcSr" data-stu="${key}" style="white-space:nowrap;">—</td>`;
     html += "</tr>";
   });
   html += "</tbody></table>";
@@ -1629,6 +1631,27 @@ function renderScoreEntryTable(){
   enableArrowNav(area.querySelector("table"));
   _lastRankMap = {};
   updateEntryStats();
+}
+/* 主表「校排」欄：唯讀顯示（來源＝校排名補登），含與上一次段考相比的進退 */
+function refreshMainSchoolRank(examKey){
+  if (!currentExamIsMajor || !examKey) return;
+  db.ref("schoolRank").once("value").then(snap=>{
+    const all = snap.val() || {};
+    const majors = Object.entries(examsCache).filter(([k,e])=>e.isMajor)
+      .sort((a,b)=>((a[1].date||"")+String(a[1].createdAt||"")).localeCompare((b[1].date||"")+String(b[1].createdAt||"")));
+    const idx = majors.findIndex(([k])=>k===examKey);
+    const cur = all[examKey] || {};
+    document.querySelectorAll(".calcSr").forEach(td=>{
+      const k = td.dataset.stu, v = cur[k];
+      if (v===undefined || v===null){ td.innerHTML = "<span style='color:#bbb;'>—</span>"; return; }
+      let prev = null;
+      for (let i=idx-1;i>=0;i--){ const p = (all[majors[i][0]]||{})[k]; if (p!==undefined && p!==null){ prev = p; break; } }
+      let d = "";
+      if (prev!==null){ const x = prev - v;
+        d = x>0 ? ` <span style="color:#2e7d32;font-size:12px;font-weight:700;">▲${x}</span>` : x<0 ? ` <span style="color:#c62828;font-size:12px;font-weight:700;">▼${-x}</span>` : ` <span style="color:#888;font-size:12px;">＝</span>`; }
+      td.innerHTML = `<b style="color:#2f5d50;">${v}</b>${d}`;
+    });
+  });
 }
 /* 總分／平均／班排名：每輸入一格就即時重算。
    班排名依「平均」排序（只要有輸入任一科就參與），同平均同名次；
@@ -1738,6 +1761,7 @@ function loadExamForEntry(){
     });
     updateEntryStats();
   });
+  if (currentExamIsMajor) refreshMainSchoolRank(examKey);
   if (currentExamIsMajor){
     db.ref("schoolRank/"+examKey).once("value").then(snap=>{
       const data = snap.val() || {};
@@ -3186,6 +3210,7 @@ function saveSchoolRankEntry(){
   db.ref("schoolRank/"+key).update(payload).then(()=>{
     if (any) db.ref("schoolRankMeta/"+key).once("value").then(m=>{ if (!m.exists()) db.ref("schoolRankMeta/"+key).set({ enteredAt: Date.now() }); });
     showMsg("srMsg","校排名已儲存（只更新校排名，分數沒有動）");
+    if (document.getElementById("examSelect").value === key) refreshMainSchoolRank(key);
   });
 }
 
