@@ -174,7 +174,7 @@ table.st td.n{text-align:left;font-weight:800;white-space:nowrap}table.st td.z{c
 <header>
   <div id="clock">--:--</div>
   <div id="dateTxt"></div>
-  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-01a</span>
+  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-02a</span>
   <nav id="nav"></nav>
 </header>
 <div id="ztBar" style="display:none"></div>
@@ -1563,11 +1563,12 @@ function adminExam(){const A=$('#adminBody');if(!A)return;const e=settings.exam|
   const opt=(a,v)=>a.map(x=>`<option value="${x[0]}" ${String(x[0])===String(v)?'selected':''}>${x[1]}</option>`).join('');
   const PO=PERIODS.map(p=>[p[0],p[1]]);
   sec.innerHTML=`<h3>📝 段考排程<small style="font-size:16px;color:var(--mut);font-weight:600;margin-left:8px">考試日自動在「報到」頁顯示考程、大時鐘與倒數；沒排的日子不顯示</small></h3>
+  ${exOddCount(e)?`<div class="row" style="background:#fff3e0;border:2px solid #e8590c;border-radius:10px;padding:8px 12px;margin:6px 0"><b style="color:#c2410c">⚠ 有 ${exOddCount(e)} 節的時間和課表不同（不是每節 45 分）</b><button class="btn" id="exSyncAll">🔄 全部依課表校正</button></div>`:'<div class="mut" style="margin:4px 0">✅ 所有考程都符合課表（每節 45 分）</div>'}
   <div class="row"><span>段考名稱</span><input class="bellin" id="exName" value="${esc(e.name||'')}" placeholder="例：第三次段考" style="width:220px"></div>
   <div class="row" style="margin:8px 0"><input type="date" class="bellin" id="exNewD" value="${days.length?nextSchoolDay(days[days.length-1]):td}"><button class="btn" id="exAddD">＋新增這一天</button>${days.length?'<button class="btn gray" id="exCopy">📋 複製最後一天到這個日期</button>':''}</div>
   ${days.map((d,i)=>{const D=e.days[d],its=Object.keys(D.items||{}).map(id=>Object.assign({id},D.items[id])).sort((a,b)=>(a.t1||'')<(b.t1||'')?-1:1);
    return `<div class="it" style="display:block;margin-bottom:8px;${d<td?'opacity:.6':''}"><div class="row"><b style="font-size:20px">第 ${i+1} 天　${d.slice(5).replace('-','/')}（週${WD[new Date(d+'T00:00:00').getDay()]}）${d===td?' <span style="color:#e8590c">今天</span>':''}</b><button class="chip" data-xaddi="${d}">＋加一節</button><button class="chip" data-xsync="${d}">🔄 依課表校正時間</button><button class="chip" data-xpv="${d}">👁 預覽</button><button class="chip" data-xdd="${d}" style="color:var(--bad)">刪除這天</button></div>
-   ${its.map(x=>`<div class="row" style="margin-top:6px"><select class="bellin" data-xi="${d}|${x.id}|p">${opt(PO,x.p)}</select><select class="bellin" data-xi="${d}|${x.id}|s">${opt(EX_SUBJ.map(v=>[v,v]),x.s)}</select><input class="bellin" data-xi="${d}|${x.id}|r" value="${esc(x.r||'')}" placeholder="範圍 例：L1～L3" style="width:150px"><input type="time" class="bellin" data-xi="${d}|${x.id}|t1" value="${esc(x.t1||'')}"><span>～</span><input type="time" class="bellin" data-xi="${d}|${x.id}|t2" value="${esc(x.t2||'')}"><button class="chip" data-xdi="${d}|${x.id}" style="color:var(--bad)">✕</button></div>`).join('')||'<div class="mut" style="margin-top:4px">還沒有科目，按「＋加一節」</div>'}
+   ${its.map(x=>`<div class="row" style="margin-top:6px"><select class="bellin" data-xi="${d}|${x.id}|p">${opt(PO,x.p)}</select><select class="bellin" data-xi="${d}|${x.id}|s">${opt(EX_SUBJ.map(v=>[v,v]),x.s)}</select><input class="bellin" data-xi="${d}|${x.id}|r" value="${esc(x.r||'')}" placeholder="範圍 例：L1～L3" style="width:150px"><input type="time" class="bellin" data-xi="${d}|${x.id}|t1" value="${esc(x.t1||'')}"><span>～</span><input type="time" class="bellin" data-xi="${d}|${x.id}|t2" value="${esc(x.t2||'')}">${exOdd(x)?`<span style="color:#e8590c;font-weight:800">⚠ ${mOf(x.t2)-mOf(x.t1)} 分</span>`:''}<button class="chip" data-xdi="${d}|${x.id}" style="color:var(--bad)">✕</button></div>`).join('')||'<div class="mut" style="margin-top:4px">還沒有科目，按「＋加一節」</div>'}
    <div class="row" style="margin-top:6px"><span>📌 提醒</span><input class="bellin" data-xnote="${d}" value="${esc(D.note||'')}" placeholder="例：帶 2B 鉛筆、橡皮擦、計算機；手機關機" style="flex:1;min-width:260px"></div></div>`}).join('')}
   <div class="mut" style="font-size:14px">時間預設照「每週課表設定」的上課時間（每節 45 分），可逐筆修改，或按「依課表校正時間」一鍵對齊；科目選「其他」時，範圍欄會當成名稱顯示（例：英聽）。</div>`;
   A.prepend(sec);
@@ -1576,6 +1577,7 @@ function adminExam(){const A=$('#adminBody');if(!A)return;const e=settings.exam|
   $('#exAddD').onclick=()=>{const d=$('#exNewD').value;if(!d)return;if(!(e.days||{})[d])R('days/'+d+'/items').push({p:'1',s:'國文',r:'',t1:bellOf('1')||'08:10',t2:pEnd('1')||'08:55'});else toast('這天已經有了')};
   if($('#exCopy'))$('#exCopy').onclick=()=>{const d=$('#exNewD').value,last=days[days.length-1];if(!d||(e.days||{})[d])return toast('這天已經有了，請選新的日期');const src=e.days[last];R('days/'+d).set(JSON.parse(JSON.stringify(src)))};
   sec.querySelectorAll('[data-xaddi]').forEach(b=>b.onclick=()=>{const d=b.dataset.xaddi,used=Object.values((e.days[d]||{}).items||{}).map(x=>x.p),nx=PERIODS.map(p=>p[0]).find(p=>p!=='noon'&&p!=='m'&&!used.includes(p))||'1';R('days/'+d+'/items').push({p:nx,s:'國文',r:'',t1:bellOf(nx)||'08:10',t2:pEnd(nx)||'08:55'})});
+  if($('#exSyncAll'))$('#exSyncAll').onclick=()=>askYN('全部考程依課表校正？','每一節的開始時間改成課表時間，結束時間改成開始＋45 分。你手動改過的時間會被覆蓋。',()=>{Object.keys(e.days||{}).forEach(d=>{const it=(e.days[d]||{}).items||{};Object.keys(it).forEach(id=>{const p=it[id].p;if(bellOf(p)){R('days/'+d+'/items/'+id+'/t1').set(bellOf(p));R('days/'+d+'/items/'+id+'/t2').set(pEnd(p))}})});toast('已全部校正')});
   sec.querySelectorAll('[data-xsync]').forEach(b=>b.onclick=()=>{const d=b.dataset.xsync,it=((e.days[d]||{}).items)||{};Object.keys(it).forEach(id=>{const p=it[id].p;if(bellOf(p)){R('days/'+d+'/items/'+id+'/t1').set(bellOf(p));R('days/'+d+'/items/'+id+'/t2').set(pEnd(p))}});toast('已依課表校正')});
   sec.querySelectorAll('[data-xpv]').forEach(b=>b.onclick=()=>previewExam(b.dataset.xpv));
   sec.querySelectorAll('[data-xdd]').forEach(b=>b.onclick=()=>askYN('刪除這一天的考程？',b.dataset.xdd+' 整天的排程會移除。',()=>R('days/'+b.dataset.xdd).remove()));
@@ -1584,6 +1586,8 @@ function adminExam(){const A=$('#adminBody');if(!A)return;const e=settings.exam|
     if(f==='p'){const t1=bellOf(el.value);if(t1){R('days/'+d+'/items/'+id+'/t1').set(t1);R('days/'+d+'/items/'+id+'/t2').set(pEnd(el.value))}}});
   sec.querySelectorAll('[data-xnote]').forEach(el=>el.onchange=()=>{el.value?R('days/'+el.dataset.xnote+'/note').set(el.value):R('days/'+el.dataset.xnote+'/note').remove()})}
 function pEnd(p){const t=bellOf(p);if(!t)return '';if(p==='m')return bellOf('1')||addMin(t,30);if(p==='noon')return bellOf('5')||addMin(t,60);return addMin(t,45)}
+function exOdd(x){if(!x||!x.t1||!x.t2||!x.p||!bellOf(x.p))return false;return x.t1!==bellOf(x.p)||x.t2!==pEnd(x.p)}
+function exOddCount(e){let n=0;Object.values((e&&e.days)||{}).forEach(D=>Object.values((D&&D.items)||{}).forEach(x=>{if(exOdd(x))n++}));return n}
 function addMin(t,m){const x=mOf(t)+m;return ('0'+Math.floor(x/60)).slice(-2)+':'+('0'+(x%60)).slice(-2)}
 function adminFin(){const A=$('#adminBody');if(!A)return;const af=settings.autoFin||{},on=af.on!==false;
   const sec=document.createElement('div');sec.className='sec';
