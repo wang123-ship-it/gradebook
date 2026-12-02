@@ -707,7 +707,7 @@
             </div>
             <div class="row" style="margin-bottom:6px;">
               <span style="font-size:13px;color:var(--muted);">個人成績單顯示：</span>
-              <label><input type="checkbox" id="cmShowHl" style="width:auto;" checked> 🌟亮點</label>
+              <label><input type="checkbox" id="cmShowHl" style="width:auto;" checked> 🌟評語</label>
               <label><input type="checkbox" id="cmShowImp" style="width:auto;" checked> 🌱可以更好</label>
               <label><input type="checkbox" id="cmShowAct" style="width:auto;" checked> 🎯下期小行動</label>
               <label>🔥段考衝刺策略：<select id="optSprint" style="width:auto;"><option value="">不印</option><option value="1">全班 1 週衝刺</option><option value="2">全班 2 週衝刺</option></select></label>
@@ -1042,7 +1042,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02g";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02h";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -2791,26 +2791,70 @@ function radarSvg(labels, cur, prev, px){
 // 評語：回傳 {hl, imp, act, hlS, actS, ups, lines:{subj:text}}
 // 亮點仍依班級位置色塊；各科描述與小行動依「該科平均分數區間」，小行動取最低 3 科（81分以上的科目只在全部都 81+ 時取最低 1 科）
 const fmtSubj = s=>`<b><u>${s}</u></b>`;
-function buildComment(r, data, prevBands, rankD){
+function buildComment(r, data, prevBands, rankD, schoolD){
   const subs = data.subjects.map(x=>x.subj).filter(s=> r.per[s].avg!==null && SUBJ_TXT[s]);
   if (subs.length<3) return null;
   const info = subs.map(s=>({ s, b: subjBandOf(r.per[s]), ratio: r.per[s].rank/r.per[s].rankTotal, avg: r.per[s].avg, tier: scoreTier(r.per[s].avg) }));
   const best = info.slice().sort((a,b)=> a.b-b.b || a.ratio-b.ratio)[0];
   const worstB = info.slice().sort((a,b)=> b.b-a.b || b.ratio-a.ratio)[0];
   const spread = worstB.b - best.b;
-  const S = best.s;
-  let hl, hlS, imp;
   const downs0 = prevBands ? subs.filter(s=> prevBands[s]!==undefined && prevBands[s]!==null && subjBandOf(r.per[s]) > prevBands[s]) : [];
-  const declined = downs0.length>0 || (rankD!=null && rankD<0);
-  if (spread<=1 && declined){
-    hl="各科基礎都還在，這次的起伏是可以補回來的。"; hlS="基礎還在、可以補回來";
-  } else if (spread<=1){
-    if (worstB.b<=1){ hl="各科表現都很出色，整體相當穩定，繼續保持。"; hlS="各科都很出色、整體穩定"; }
+  const ups0 = prevBands ? subs.filter(s=> prevBands[s]!==undefined && prevBands[s]!==null && subjBandOf(r.per[s]) < prevBands[s]) : [];
+  const schoolBad = schoolD && schoolD.p<0 && schoolD.tier>0;
+  const declined = downs0.length>0 || (rankD!=null && rankD!==0 && rankD<0) || !!schoolBad;
+  const hv = Array.from(String(r.stuKey)).reduce((a,c)=>a+c.charCodeAt(0),0);
+  const pick = a=> a[hv % a.length];
+  let tl = [], ts = [];
+  const add = (long,short)=>{ tl.push(long); if (short) ts.push(short); };
+  // 1) 班排
+  if (rankD!=null && rankD!==0){
+    const n = Math.abs(rankD);
+    if (rankD>0){
+      const T = n<=2 ? [ `🏅 班排往前了 ${n} 名，雖然是小步，但方向是對的，繼續維持現在的節奏。`, `🏅 名次小幅前進，代表你的努力有被看見，再多一點點專注，就會更穩。` ]
+              : n<=4 ? [ `🏅 班排一口氣前進 ${n} 名，這是實實在在的進步，把這段時間有效的讀書方法記下來、繼續用。`, `🏅 名次明顯往前，說明你最近的準備很有成效，保持下去，還有更大的空間。` ]
+              : [ `🏅 班排大幅躍進 ${n} 名，這是很亮眼的成果！請好好肯定自己的付出，也提醒自己：把方法固定下來，才守得住。`, `🏅 名次進步 ${n} 名，是明顯的突破，用心的人都看得到。接下來的挑戰是穩住，繼續保持好習慣。` ];
+      add(pick(T), n<=2?"班排小幅前進":n<=4?"班排明顯進步":"班排大幅躍進");
+    } else {
+      const T = n<=2 ? [ `⚠️ 班排退了 ${n} 名，幅度不大，但要留意：別人也在進步，請檢視一下作息與複習節奏，避免繼續下滑。`, `⚠️ 名次小幅後退，是個提醒，先把這次錯的題目訂正完，下次就能把名次追回來。` ]
+              : n<=4 ? [ `⚠️ 班排後退 ${n} 名，要警惕，不能當作小事。請找出失分最多的科目與題型，優先補強。`, `⚠️ 名次明顯下滑，代表目前的讀書方法需要調整，建議本週就跟老師聊聊，一起找原因。` ]
+              : [ `⚠️ 班排下滑 ${n} 名，這是需要認真面對的警訊。請把這次成績當作重新出發的起點：先訂正、補回基礎，再排出每天固定的複習時間，老師會陪你一起調整。`, `⚠️ 名次大幅後退 ${n} 名，請務必重視。不要灰心，大部分的落差都能補回來，但需要從現在開始行動，家長也請一起留意作息與讀書環境。` ];
+      add(pick(T), n<=2?"⚠️ 班排小幅後退":n<=4?"⚠️ 班排明顯下滑，要警惕":"⚠️ 班排大幅後退，需重視");
+    }
+  }
+  // 2) 校排
+  if (schoolD){
+    if (schoolD.top){ add(pick([ "🌟 校排持續維持在全年級的頂尖行列，這是長期踏實累積的成果，請繼續保持穩定。", "🌟 全年級位置穩居前段，表現亮眼，持續保持專注與好習慣。" ]), "校排維持頂尖"); }
+    else if (schoolD.tier>0){
+      const pc = Math.abs(Math.round(schoolD.p)), t = schoolD.tier;
+      if (schoolD.p>0){
+        const T = t===1 ? [ `🏫 校排比前三次平均前進約 ${pc}%，在全年級裡站得更前面了，這份進步值得肯定，繼續穩穩累積。`, `🏫 放到全年級來看，你的位置往前了約 ${pc}%，努力開始有回報，保持現在的做法。` ]
+                : t===2 ? [ `🏫 校排比前三次平均大幅前進約 ${pc}%，這是全年級範圍內很明顯的進步！請記住這段時間做對了什麼，並持續下去。`, `🏫 在全年級的位置躍升約 ${pc}%，是很亮眼的成果，為你的堅持鼓掌，接下來重點是穩住。` ]
+                : [ `🏫 校排比前三次平均躍進約 ${pc}%，是全年級中非常突出的進步，這是你用實力換來的成果，值得好好慶祝，也請繼續保持這份專注。`, `🏫 全年級位置大幅前移約 ${pc}%，是一次漂亮的突破！請把有效的方法固定成習慣，下次也能守住。` ];
+        add(pick(T), t===1?"校排進步":t===2?"校排大幅進步":"校排非常突出的進步");
+      } else {
+        const T = t===1 ? [ `⚠️ 校排比前三次平均後退約 ${pc}%，要留意：這代表在全年級中被追上了，請檢視近期複習是否中斷或太分散。`, `⚠️ 全年級位置下降約 ${pc}%，是個提醒，先把這次的錯題整理清楚，下次考前提早準備。` ]
+                : t===2 ? [ `⚠️ 校排比前三次平均後退約 ${pc}%，要警惕，這不是小波動。請盤點失分最多的科目，訂出本週可以做到的補強計畫。`, `⚠️ 在全年級的位置明顯下滑約 ${pc}%，請認真看待。建議檢討作息、專注力與讀書方式，老師與家長一起協助。` ]
+                : [ `⚠️ 校排比前三次平均大幅後退約 ${pc}%，這是重要的警訊。請務必在下次段考前，把基礎補回、規律作息，老師會陪你一起重新出發。`, `⚠️ 全年級位置大幅下滑約 ${pc}%，請立刻重視。不用氣餒，只要找對原因、持續行動，是可以補回來的，家長也請協助留意近況。` ];
+        add(pick(T), t===1?"⚠️ 校排後退要留意":t===2?"⚠️ 校排明顯下滑，要警惕":"⚠️ 校排大幅下滑，需重視");
+      }
+    }
+  }
+  // 3) 各科進退步
+  if (ups0.length) add(pick([ "📈 有科目的位置比上次往前，努力看得見，繼續保持這個節奏！", "📈 進步的科目證明方法有效，把同樣的做法用到其他科目，會更亮眼。", "📈 這次有科目往前一步，是踏實練習的成果，給自己一個肯定！" ]), "有科目進步，繼續加油");
+  if (downs0.length) add(`⚠️ ${downs0.map(fmtSubj).join("、")}比上次退步，要警惕：先把錯題訂正、補回基礎，下次才追得回來。`, `⚠️ ${downs0.map(fmtSubj).join("、")}退步要留意`);
+  // 4) 優點句（有退步時，不用「整體很穩定」之類的泛泛稱讚）
+  let hl, hlS, imp;
+  const S = best.s;
+  if (spread<=1){
+    if (declined){ hl=""; hlS=""; }
+    else if (worstB.b<=1){ hl="各科表現都很出色，整體相當穩定，繼續保持。"; hlS="各科都很出色、整體穩定"; }
     else if (worstB.b<=3){ hl="各科發展均衡，沒有明顯弱科，基礎很扎實。"; hlS="各科發展均衡、基礎扎實"; }
     else { hl="每一科都已有基礎，穩定練習就能一起往上。"; hlS="各科基礎已建立，穩定練習會進步"; }
   } else {
     hl = `${fmtSubj(S)}：${SUBJ_TXT[S].strong}`; hlS = `${fmtSubj(S)}（${SUBJ_TXT[S].ab}）`;
   }
+  hl = tl.concat(hl?[hl]:[]).join("<br>");
+  hlS = ts.concat(hlS?[hlS]:[]).join("；");
   const byScore = info.slice().sort((a,b)=> a.avg-b.avg);
   let focus = byScore.filter(x=>x.tier<=2).slice(0,3);
   if (!focus.length) focus = byScore.slice(0,1);
@@ -2820,26 +2864,7 @@ function buildComment(r, data, prevBands, rankD){
   else { imp = "目前沒有明顯需要加強的科目，保持現在的學習節奏，試著挑戰更有深度的題目。"; }
   act = focus.map(x=>`${fmtSubj(x.s)}：${SUBJ_TXT[x.s].t[x.tier].f}`);
   actS = focus.map(x=>`${fmtSubj(x.s)}：${SUBJ_TXT[x.s].t[x.tier].s}`);
-  const ups = prevBands ? subs.filter(s=> prevBands[s]!==undefined && prevBands[s]!==null && subjBandOf(r.per[s]) < prevBands[s]) : [];
-  const downs = downs0;
-  const hv = Array.from(String(r.stuKey)).reduce((a,c)=>a+c.charCodeAt(0),0);
-  const pick = a=> a[hv % a.length];
-  const addH = (long,short)=>{ hl += "<br>"+long; if (short) hlS += "；"+short; };
-  if (ups.length){
-    addH(pick([ "📈 有科目的位置比上次往前，努力看得見，繼續保持這個節奏！",
-                "📈 進步的科目證明方法有效，把同樣的做法用到其他科目，會更亮眼。",
-                "📈 這次有科目往前一步，是踏實練習的成果，給自己一個肯定！" ]), "有科目進步，繼續加油");
-  }
-  if (downs.length){
-    addH(`⚠️ ${downs.map(fmtSubj).join("、")}比上次退步，要警惕：先把錯題訂正、補回基礎，下次才追得回來。`, `⚠️ ${downs.map(fmtSubj).join("、")}退步要留意`);
-  }
-  if (rankD!=null && rankD>0){
-    addH(pick([ "🏅 班排比上次前進，名次往前代表努力正在發酵，穩穩累積就會更好！",
-                "🏅 班排進步了，這是用時間換來的成果，繼續維持讀書的節奏！" ]), "班排進步，繼續加油");
-  } else if (rankD!=null && rankD<0){
-    addH(pick([ "⚠️ 班排比上次後退，代表別人進步得更快，不能鬆懈，請檢討讀書方法與時間安排。",
-                "⚠️ 班排退步了，要警惕：回頭看看哪些題型失分，優先補回，下次才能把名次追回來。" ]), "⚠️ 班排退步要警惕");
-  }
+  const ups = ups0;
   const lines = {};
   info.forEach(x=>{ lines[x.s] = SUBJ_TXT[x.s].t[x.tier].d; });
   return { hl, imp, act, hlS, actS, ups, lines };
@@ -2912,6 +2937,24 @@ function rankLineHtml(r, stuKey, opt, schoolRankData, start, end){
   }
   return parts.length ? `<div class="st-rank">🔒 ${parts.join("　")}<span class="st-rk-note">（依家長同意提供）</span></div>${delta}` : "";
 }
+/* 校排進退步：(前三次校排平均 − 本次校排) ÷ 前三次校排平均。前三次平均 250 名以後，6%～10% 併入「10～19%」級 */
+function schoolDeltaOf(stuKey, schoolRankData, start, end){
+  const has = k=> schoolRankData && schoolRankData[k] && schoolRankData[k][stuKey]!==undefined && schoolRankData[k][stuKey]!==null && schoolRankData[k][stuKey]!=="";
+  const majors = Object.entries(examsCache).filter(([k,e])=>e.isMajor && has(k)).sort((a,b)=>(a[1].date||"").localeCompare(b[1].date||""));
+  const cands = majors.filter(([k,e])=>(e.date||"")>=start && (e.date||"")<=end);
+  if (!cands.length) return null;
+  const [ck,ce] = cands[cands.length-1];
+  const prevs = majors.filter(([k,e])=>(e.date||"")<(ce.date||"")).slice(-3);
+  if (!prevs.length) return null;
+  const cur = Number(schoolRankData[ck][stuKey]); if (!(cur>0)) return null;
+  const vals = prevs.map(([k])=>Number(schoolRankData[k][stuKey])).filter(v=>v>0);
+  if (!vals.length) return null;
+  const avg = vals.reduce((a,b)=>a+b,0)/vals.length;
+  if (avg<=10 && cur<=10) return { top:true, p:0, tier:0 };
+  const p = (avg-cur)/avg*100, ap = Math.abs(p), lo = avg>=250 ? 6 : 10;
+  const tier = ap>=30 ? 3 : ap>=20 ? 2 : ap>=lo ? 1 : 0;
+  return { p, tier, avg, cur };
+}
 let _lastAllScores = {};
 function prevClassRankOf(stuKey, start){
   const prevs = Object.entries(examsCache).filter(([k,e])=>e.isMajor && (e.date||"")<start).sort((a,b)=>(a[1].date||"").localeCompare(b[1].date||""));
@@ -2934,7 +2977,9 @@ function personalExtras(r, ctx){
   const prev = calcPrevBands(r.stuKey, examsCache, ctx.allScores, ctx.start, subjList);
   let rankD = null;
   try{ if (rankOptInCache[r.stuKey] && readPersonalOpts().classRank && r.rank!==null){ const pv = prevClassRankOf(r.stuKey, ctx.start); if (pv) rankD = pv.rank - r.rank; } }catch(e){}
-  const cm = ctx.withComment ? buildComment(r, ctx.data, prev ? prev.bands : null, rankD) : null;
+  let schoolD = null;
+  try{ if (rankOptInCache[r.stuKey] && readPersonalOpts().schoolRank) schoolD = schoolDeltaOf(r.stuKey, ctx.schoolRankData||{}, ctx.start, ctx.end); }catch(e){}
+  const cm = ctx.withComment ? buildComment(r, ctx.data, prev ? prev.bands : null, rankD, schoolD) : null;
   const cur = subjList.map(s=> subjPR(r.per[s]));
   const prevVals = prev ? subjList.map(s=> prev.vals[s]||0) : null;
   return { subjList, prev, cm, cur, prevVals };
@@ -2954,8 +2999,8 @@ function cmRow(stuKey,f,lab,txt,fp){const off=(lsGet("cmOff")[stuKey]||{})[f];
           :`<div class="cm-row${off?' cm-off':''}" data-cmk="${f}"><span class="cm-lab">${lab}</span><span class="cm-txt">${txt}</span><button class="cm-x no-print" onclick="toggleCm(this)" title="取消／恢復這一行">✕</button></div>`}
 function cmBoxHtml(r,cm,fp,short){if(!cm)return "";const o=readCmOpts();let rows="";
   const act=(short?cm.actS:cm.act).map(t=>fp?`<div class="fp-act">• ${t}</div>`:`<div class="cm-act"><span class="cm-dot">•</span><span>${t}</span></div>`).join("");
-  if(fp){ if(o.hl)rows+=cmRow(r.stuKey,"hl","🌟 <b>本期亮點</b>　",cm.hl,true); if(o.imp)rows+=cmRow(r.stuKey,"imp","🌱 <b>可以更好</b>　",cm.imp,true); if(o.act)rows+=cmRow(r.stuKey,"act","🎯 <b>下期小行動</b>",act,true); }
-  else { if(o.hl)rows+=cmRow(r.stuKey,"hl","🌟 <b>亮點</b>",short?cm.hlS:cm.hl); if(o.imp&&!short)rows+=cmRow(r.stuKey,"imp","🌱 <b>可以更好</b>",cm.imp); if(o.act)rows+=cmRow(r.stuKey,"act","🎯 <b>下期小行動</b>",act); }
+  if(fp){ if(o.hl)rows+=cmRow(r.stuKey,"hl","🌟 <b>本期評語</b>　",cm.hl,true); if(o.imp)rows+=cmRow(r.stuKey,"imp","🌱 <b>可以更好</b>　",cm.imp,true); if(o.act)rows+=cmRow(r.stuKey,"act","🎯 <b>下期小行動</b>",act,true); }
+  else { if(o.hl)rows+=cmRow(r.stuKey,"hl","🌟 <b>評語</b>",short?cm.hlS:cm.hl); if(o.imp&&!short)rows+=cmRow(r.stuKey,"imp","🌱 <b>可以更好</b>",cm.imp); if(o.act)rows+=cmRow(r.stuKey,"act","🎯 <b>下期小行動</b>",act); }
   if(!rows)return "";
   const offs=lsGet("cmOff")[r.stuKey]||{},all=["hl","imp","act"].filter(f=>o[f]&&!(short&&f==="imp")).every(f=>offs[f]);
   return `<div class="${fp?'fp-cm':'st-cm'}${all?' cm-allOff':''}">${rows}</div>`}
@@ -3033,7 +3078,7 @@ function generateStrips8(){
       }
       if (ex.cm && ex.cm.ups.length) progHtml += `<span class="st-prog up">👏 進步：${ex.cm.ups.length>3 ? ex.cm.ups.slice(0,3).join("、")+"等"+ex.cm.ups.length+"科" : ex.cm.ups.join("、")}</span>`;
       const radar = (opt.band && ex.cm && ex.subjList.length>=3) ? `<div class="st-radar">${radarSvg(ex.subjList, ex.cur, ex.prevVals, 110)}</div>` : "";
-      const cmHtml = ex.cm ? `<div class="st-cm">🌟 亮點：${ex.cm.hlS}<br>🎯 小行動${ex.cm.actS.map(t=>`<div class="st-act">• ${t}</div>`).join("")}</div>` : "";
+      const cmHtml = ex.cm ? `<div class="st-cm">🌟 評語：${ex.cm.hlS}<br>🎯 小行動${ex.cm.actS.map(t=>`<div class="st-act">• ${t}</div>`).join("")}</div>` : "";
       const overall = r.rank===null ? "-" : bandBadgeHtml(r.rank, r.rankTotal);
       return `<div class="strip"><div class="st-head"><span><b>${r.name}</b>（${r.no}號）</span><span class="st-range">${start.slice(5)}～${end.slice(5)}</span></div>
         <div class="st-mid">${radar}<table class="st-table"><thead><tr><th>科目</th><th>成績</th><th>${opt.band?'位置':''}</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
