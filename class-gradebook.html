@@ -241,6 +241,16 @@
   .st-rg{ font-size:9px; color:#6b7a73; margin-right:4px; }
   .fp-table .st-rg{ font-size:11px; }
   .st-rk-note{ font-size:9px; font-weight:400; }
+  .st-rkd{ font-size:11px; font-weight:800; padding:1px 4px; margin-top:1px; border-radius:3px; }
+  .st-rkd.up{ background:#e8f5e9; color:#2e7d32; } .st-rkd.down{ background:#fff3e0; color:#c25e00; } .st-rkd.same{ background:#eef2f0; color:#2f5d50; }
+  .st-rkd-s{ font-size:.62em; font-weight:400; margin-left:4px; }
+  .card4 .st-rkd{ font-size:17px !important; padding:2px 6px !important; margin-top:1mm !important; line-height:1.25; }
+  .card4.c6 .st-rkd{ font-size:15px !important; }
+  .fp-bars .st-rkd{ font-size:16px; padding:2px 6px; }
+  .card4 .st-progline{ font-size:15px !important; line-height:1.35; }
+  .card4 .st-prog{ font-weight:800; padding:1px 6px; }
+  .card4.c6 .st-progline{ font-size:13px !important; }
+  .full-page .st-progline, .fp-bars .st-prog{ font-size:15px; }
   .card4 .st-rank{ font-size:18px !important; font-weight:800; color:#6b4f0a; padding:2px 6px !important; margin-top:1.2mm !important; line-height:1.25; }
   .fp-bars .st-rank{ font-size:17px; font-weight:800; padding:2px 6px; color:#6b4f0a; }
   @media print{ .cm-off, .cm-allOff, .fp-cmr.cm-off{ display:none !important; } }
@@ -1027,7 +1037,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02d";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02f";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -2863,11 +2873,33 @@ function rankLineHtml(r, stuKey, opt, schoolRankData, start, end){
   const parts = [];
   if (opt.classRank && r.rank!==null) parts.push(`班排 ${r.rank}／${r.rankTotal}`);
   if (opt.schoolRank){ const t = schoolRankText(stuKey, schoolRankData, start, end); if (t) parts.push(t); }
-  return parts.length ? `<div class="st-rank">🔒 ${parts.join("　")}<span class="st-rk-note">（依家長同意提供）</span></div>` : "";
+  let delta = "";
+  if (opt.classRank && r.rank!==null){
+    const pv = prevClassRankOf(stuKey, start);
+    if (pv){
+      const d = pv.rank - r.rank;
+      delta = d>0 ? `<div class="st-rkd up">▲ 班排進步 ${d} 名<span class="st-rkd-s">（上次 ${pv.rank}　→　這次 ${r.rank}）</span></div>`
+            : d<0 ? `<div class="st-rkd down">▼ 班排退步 ${-d} 名<span class="st-rkd-s">（上次 ${pv.rank}　→　這次 ${r.rank}）</span></div>`
+            : `<div class="st-rkd same">➡ 班排與上次相同<span class="st-rkd-s">（第 ${r.rank} 名）</span></div>`;
+    }
+  }
+  return parts.length ? `<div class="st-rank">🔒 ${parts.join("　")}<span class="st-rk-note">（依家長同意提供）</span></div>${delta}` : "";
+}
+let _lastAllScores = {};
+function prevClassRankOf(stuKey, start){
+  const prevs = Object.entries(examsCache).filter(([k,e])=>e.isMajor && (e.date||"")<start).sort((a,b)=>(a[1].date||"").localeCompare(b[1].date||""));
+  if (!prevs.length) return null;
+  const es = _lastAllScores[prevs[prevs.length-1][0]]; if (!es || !es[stuKey]) return null;
+  const avg = v=>{ const a=Object.values(v).filter(x=>typeof x==="number"); return a.length ? a.reduce((x,y)=>x+y,0)/a.length : null; };
+  const me = avg(es[stuKey]); if (me===null) return null;
+  let better = 0, total = 0;
+  Object.entries(es).forEach(([k,v])=>{ const a = avg(v); if (a===null) return; total++; if (a>me+1e-9) better++; });
+  return { rank: better+1, total };
 }
 function prepPersonalReports(){
   return Promise.all([ getMergedReport(), db.ref("schoolRank").once("value"), db.ref("scores").once("value"), db.ref("classRank").once("value") ]).then(([{data,start,end}, rankSnap, scoreSnap, crSnap])=>{
-    return { data, start, end, schoolRankData: rankSnap.val()||{}, allScores: scoreSnap.val()||{}, classRankData: crSnap.val()||{} };
+    _lastAllScores = scoreSnap.val()||{};
+    return { data, start, end, schoolRankData: rankSnap.val()||{}, allScores: _lastAllScores, classRankData: crSnap.val()||{} };
   });
 }
 function personalExtras(r, ctx){
@@ -2933,7 +2965,7 @@ function sprintHtml(r,short){
   return b1+b2;
 }
 function sprintSel(stuKey){const m=lsGet("sprintSel");if(m[stuKey]!==undefined)return m[stuKey];const e=document.getElementById("optSprint");return e?e.value:""}
-function sprintBlock(r,short){const h=sprintHtml(r,short);if(!h)return {attr:"",html:""};const v=sprintSel(r.stuKey);
+function sprintBlock(r,short){const v=sprintSel(r.stuKey);const gl=(document.getElementById("optSprint")||{}).value||"";if(!gl&&(!v||v==="0"))return {attr:"",html:""};const h=sprintHtml(r,short);if(!h)return {attr:"",html:""};
   return {attr:` data-sprint="${v||''}"`,html:h+`<div class="sp-bar no-print"><button class="sp-b${v==='1'?' on':''}" data-spb="1" onclick="setSprint(this,'1')">🔥 1週衝刺</button><button class="sp-b${v==='2'?' on':''}" data-spb="2" onclick="setSprint(this,'2')">🔥 2週衝刺</button></div>`}}
 function setSprint(btn,v){const card=btn.closest("[data-stu]");if(!card)return;const cur=card.dataset.sprint||"",nv=(cur===v)?"":v,m=lsGet("sprintSel");
   m[card.dataset.stu]=nv===""?"0":nv;lsSet("sprintSel",m);card.dataset.sprint=nv==="0"?"":nv;
@@ -2944,7 +2976,7 @@ function resetCardMarks(){try{localStorage.removeItem("cmOff");localStorage.remo
 function scoreRowsHtml(subj,items,pr,badge,extraTd){
   const n=Math.max(1,items.length);
   const sub=(items.length>1&&pr.avg!==null)?`<br><small style="font-weight:400;color:#6b7a73;">均 ${pr.avg.toFixed(1)}</small>`:"";
-  return items.map((it,i)=>`<tr>${i===0?`<td class="st-subj" rowspan="${n}">${subj}${sub}</td>`:""}<td class="st-score"><span class="st-rg">${_e(shortItemName(it))}</span>${fmtScore(pr.vals[i])}</td>${i===0?`<td class="st-badge" rowspan="${n}">${badge}</td>`:""}</tr>`).join("")}
+  return items.map((it,i)=>`<tr>${i===0?`<td class="st-subj" rowspan="${n}">${subj}${sub}</td>`:""}<td class="st-score">${items.length>1?`<span class="st-rg">${_e(shortItemName(it))}</span>`:""}${fmtScore(pr.vals[i])}</td>${i===0?`<td class="st-badge" rowspan="${n}">${badge}</td>`:""}</tr>`).join("")}
 function generateStrips8(){
   showMsg("reportMsg","產生中...");
   prepPersonalReports().then(ctx=>{
@@ -3035,7 +3067,7 @@ function generateStudentReports(){
       const cmHtml = cmBoxHtml(r, ex.cm, false, six); const spb = sprintBlock(r, six);
       const overall = r.rank===null ? "-" : bandBadgeHtml(r.rank, r.rankTotal);
       return `<div class="card4${six?' c6':''}" data-stu="${r.stuKey}"${spb.attr}><div class="st-head"><span style="font-size:13px;"><b>${r.name}</b>（${r.no}號）</span><span class="st-range">703班　${start.slice(5)}～${end.slice(5)}</span></div>
-        <div class="st-mid">${radar}<table class="st-table"><thead><tr><th>科目</th><th>範圍／成績</th><th>${opt.band?'位置':''}</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+        <div class="st-mid">${radar}<table class="st-table"><thead><tr><th>科目</th><th>成績</th><th>${opt.band?'位置':''}</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
         <div class="st-total">總分 <b>${r.total===null?'-':r.total.toFixed(0)}</b>　平均 <b>${r.avg===null?'-':r.avg.toFixed(1)}</b>${(opt.band && rankOptInCache[r.stuKey])?'　整體 '+overall:''}</div>${rankLineHtml(r, r.stuKey, opt, schoolRankData, start, end)}${praiseHtml(r,opt).strip}
         <div class="st-progline">${progHtml}</div>${ctHtml}${cmHtml}${spb.html}
         <div class="c4-foot"><div class="c4-note">位置色塊為班內大致區間，▲▼＝與上次段考相比。</div><div style="text-align:right;margin-top:1mm;">家長簽名：＿＿＿＿＿＿＿＿＿　日期：＿＿／＿＿</div></div></div>`;
@@ -3071,7 +3103,7 @@ function generateFullReports(){
         if (opt.band) bars += `<div class="fp-bar"><span class="fp-bl">${subj}</span><span class="fp-track"><span class="fp-fill" style="width:${v}%;background:${b===null?'#ccc':bandColor[b]};"></span></span><span class="fp-bv">${pr.avg===null?'-':bandBadgeHtml(pr.rank,pr.rankTotal)}</span></div>`;
         const line = ex.cm && ex.cm.lines[subj] ? ex.cm.lines[subj] : "";
         {const its=data.subjects.find(x=>x.subj===subj).items,n=Math.max(1,its.length);
-         tbl += its.map((it,ii)=>`<tr>${ii===0?`<td class="fp-s" rowspan="${n}">${subj}</td>`:""}<td><span class="st-rg">${_e(shortItemName(it))}</span>${fmtScore(pr.vals[ii])}</td>${ii===0?`<td rowspan="${n}">${pr.avg===null?'-':pr.avg.toFixed(1)}</td><td rowspan="${n}" style="text-align:left;">${line}</td>`:""}</tr>`).join("");}
+         tbl += its.map((it,ii)=>`<tr>${ii===0?`<td class="fp-s" rowspan="${n}">${subj}</td>`:""}<td>${its.length>1?`<span class="st-rg">${_e(shortItemName(it))}</span>`:""}${fmtScore(pr.vals[ii])}</td>${ii===0?`<td rowspan="${n}">${pr.avg===null?'-':pr.avg.toFixed(1)}</td><td rowspan="${n}" style="text-align:left;">${line}</td>`:""}</tr>`).join("");}
       });
       let progHtml = "";
       if (showProg){
@@ -3088,7 +3120,7 @@ function generateFullReports(){
           <div style="margin-top:4px;">${progHtml}</div></div></div>
         ${praiseHtml(r,opt).full}
         ${opt.classTable ? classTableHtml(buildClassTable(ctx), ex.subjList, false) : ""}
-        <table class="fp-table"><thead><tr><th>科目</th><th>範圍／成績</th><th>平均</th><th>學習描述</th></tr></thead><tbody>${tbl}</tbody></table>
+        <table class="fp-table"><thead><tr><th>科目</th><th>成績</th><th>平均</th><th>學習描述</th></tr></thead><tbody>${tbl}</tbody></table>
         ${cmBox}${spb.html}
         <div class="fp-foot"><div>老師的話：＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿</div><div style="margin-top:6mm;">＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿</div><div style="margin-top:6mm;text-align:right;">家長簽名：＿＿＿＿＿＿＿＿＿＿＿</div></div>
       </div>`;
