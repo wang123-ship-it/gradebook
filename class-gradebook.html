@@ -1096,7 +1096,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02k";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02l";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -2513,13 +2513,14 @@ function buildMergedReportData(grouped, students, subjOrder){
   });
   // 班排（依平均）
   const ranked = rows.filter(r=>r.avg!==null).sort((a,b)=>b.avg-a.avg);
-  rows.forEach(r=>{ const i = ranked.findIndex(x=>x.stuKey===r.stuKey); r.rank = i>=0 ? i+1 : null; r.rankTotal = ranked.length; });
+  // 同分同名次（例：兩人並列第2，下一名為第4）
+  rows.forEach(r=>{ r.rank = r.avg===null ? null : 1 + ranked.filter(x=> x.avg > r.avg + 1e-9).length; r.rankTotal = ranked.length; });
   // 各科平均的班排
   subjects.forEach(({subj})=>{
     const list = rows.filter(r=>r.per[subj].avg!==null).sort((a,b)=>b.per[subj].avg-a.per[subj].avg);
     rows.forEach(r=>{
-      const i = list.findIndex(x=>x.stuKey===r.stuKey);
-      r.per[subj].rank = i>=0 ? i+1 : null; r.per[subj].rankTotal = list.length;
+      const mine = r.per[subj].avg;
+      r.per[subj].rank = mine===null ? null : 1 + list.filter(x=> x.per[subj].avg > mine + 1e-9).length; r.per[subj].rankTotal = list.length;
     });
   });
   return { subjects, rows };
@@ -4467,8 +4468,8 @@ function calcOverallClassRank(examScores, myStuKey){
     const sum = Object.values(v).reduce((a,b)=>a+b,0);
     return {k, sum};
   }).sort((a,b)=> b.sum-a.sum);
-  const idx = list.findIndex(x=>x.k===myStuKey);
-  return { rank: idx>=0?idx+1:null, total: list.length };
+  const me = list.find(x=>x.k===myStuKey);
+  return { rank: me ? 1 + list.filter(x=> x.sum > me.sum + 1e-9).length : null, total: list.length };
 }
 function bandedPercentile(rank, total){
   if (!rank || !total) return { value:0, label:"-" };
@@ -4481,8 +4482,8 @@ function bandedPercentile(rank, total){
 }
 function calcSubjRank(subj, examScores, myStuKey){
   const list = Object.entries(examScores).filter(([k,v])=>v[subj]!==undefined).map(([k,v])=>({k,val:v[subj]})).sort((a,b)=>b.val-a.val);
-  const idx = list.findIndex(x=>x.k===myStuKey);
-  return { rank: idx>=0?idx+1:null, total: list.length };
+  const me = list.find(x=>x.k===myStuKey);
+  return { rank: me ? 1 + list.filter(x=> x.val > me.val + 1e-9).length : null, total: list.length };
 }
 function calcSubjPercentileForRadar(subj, examScores, stuKey){
   const { rank, total } = calcSubjRank(subj, examScores, stuKey);
