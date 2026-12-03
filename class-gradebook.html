@@ -711,7 +711,8 @@
   <div class="card">
     <h2>📈 歷次段考趨勢（老師自用）</h2>
     <div class="row" style="margin-bottom:6px;">
-      <label>排列順序：<select id="trSort" style="width:auto;" onchange="renderTrend()"><option value="seat">依座號</option><option value="rank">依最新班排（高→低）</option><option value="school">依最新校排（高→低）</option></select></label>
+      <label>排列順序：<select id="trSort" style="width:auto;" onchange="renderTrend()"><option value="school">依最新校排（高→低）</option><option value="rank">依最新班排（高→低）</option><option value="seat">依座號</option></select></label>
+      <label>全年級人數：<input id="trGradeTotal" type="number" min="1" style="width:90px;" placeholder="例：450"></label><button class="ghost" onclick="trSaveTotal()">儲存</button>
       <button class="ghost" onclick="renderTrend()">🔄 重新整理</button>
       <button onclick="trExport()">📥 匯出 Excel</button>
     </div>
@@ -1111,7 +1112,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02n";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02o";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -4668,7 +4669,7 @@ const TR = { charts:{}, d:null };
 function trShort(n){ return String(n||"").replace("(段考)","").replace(/^\d+-[上下]-/,""); }
 function trCompRank(list, v, get){ return 1 + list.filter(x=> get(x) > v + 1e-9).length; }
 function trLoad(){
-  return Promise.all([ db.ref("scores").once("value"), db.ref("schoolRank").once("value") ]).then(([a,b])=>({ scores:a.val()||{}, school:b.val()||{} }));
+  return Promise.all([ db.ref("scores").once("value"), db.ref("schoolRank").once("value"), db.ref("settings/gradeTotal").once("value") ]).then(([a,b,c])=>({ scores:a.val()||{}, school:b.val()||{}, gradeTotal:Number(c.val())||0 }));
 }
 function trCompute(raw){
   const subs = (subjectOrder && subjectOrder.length) ? subjectOrder : SUBJECTS;
@@ -4703,7 +4704,7 @@ function trCompute(raw){
     const hist = exams.map(ex=>({ rank: ex.rank[s.k]??null, school: ex.school[s.k]??null, best:false }));
     let bestSoFar = Infinity;
     hist.forEach(h=>{ if (h.rank!=null){ if (h.rank < bestSoFar && bestSoFar!==Infinity) h.best = true; bestSoFar = Math.min(bestSoFar,h.rank); } });
-    const r = { ...s, hist, rkd:null, sd:null };
+    const r = { ...s, hist, rkd:null, sd:null, sdn:null, sbest:false };
     if (L>=0 && hist[L].rank!=null){
       const pi = hist.slice(0,L).map(h=>h.rank).filter(v=>v!=null);
       if (L>=1 && hist[L-1].rank!=null){ r.rkPrev = hist[L-1].rank; r.rkd = r.rkPrev - hist[L].rank; }
@@ -4712,15 +4713,30 @@ function trCompute(raw){
     if (L>=0 && hist[L].school!=null){
       const pv = hist.slice(0,L).map(h=>h.school).filter(v=>v!=null).slice(-3);
       if (pv.length){ const avg = pv.reduce((a,b)=>a+b,0)/pv.length; r.sd = { p:(avg-hist[L].school)/avg*100, n:pv.length, avg }; }
+      const pa = hist.slice(0,L).map(h=>h.school).filter(v=>v!=null);
+      if (pa.length){ r.sprev = pa[pa.length-1]; r.sdn = r.sprev - hist[L].school; r.sbest = hist[L].school < Math.min(...pa); }
       r.school = hist[L].school;
     }
+    r.sbestAll = (()=>{ const v = hist.map(h=>h.school).filter(x=>x!=null); return v.length ? Math.min(...v) : null; })();
     return r;
   });
-  const usedSubs = subs.filter(sj=> exams.some(ex=> Object.keys(ex.sub[sj]||{}).length));
-  return { subs:usedSubs, exams, studs, rows, L };
+  const allSk = exams.flatMap(e=>Object.values(e.school));
+  const total = raw.gradeTotal>0 ? raw.gradeTotal : (allSk.length ? Math.max(...allSk) : 0);
+  const totalEst = !(raw.gradeTotal>0);
+  exams.forEach(ex=>{
+    const v = Object.values(ex.school).sort((a,b)=>a-b);
+    ex.sn = v.length;
+    ex.smean = v.length ? v.reduce((a,b)=>a+b,0)/v.length : null;
+    ex.smed = v.length ? (v.length%2 ? v[(v.length-1)/2] : (v[v.length/2-1]+v[v.length/2])/2) : null;
+    ex.sbest = v.length ? v[0] : null; ex.sworst = v.length ? v[v.length-1] : null;
+    ex.s20 = total ? v.filter(x=>x/total<=0.2).length : null; ex.s50 = total ? v.filter(x=>x/total<=0.5).length : null;
+    ex.sback = total ? v.filter(x=>x/total>0.5).length : null;
+  });
+  return { subs, exams, studs, rows, L, total, totalEst };
 }
-function trSpark(r, N){
-  const pts = r.hist.map((h,i)=>({i,v:h.rank})).filter(p=>p.v!=null);
+function trSpark(r, N, key){
+  key = key||"rank";
+  const pts = r.hist.map((h,i)=>({i,v:key==="rank"?h.rank:h.school})).filter(p=>p.v!=null);
   if (pts.length<2) return "-";
   const W=90,H=24, n=r.hist.length;
   const X = i=> n>1 ? 3 + i*(W-6)/(n-1) : W/2;
@@ -4730,6 +4746,7 @@ function trSpark(r, N){
   const col = last.v<prev.v ? "#d32f2f" : last.v>prev.v ? "#2e7d32" : "#6b7a73";
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><polyline points="${d}" fill="none" stroke="#9fb3aa" stroke-width="1.5"/><circle cx="${X(last.i).toFixed(1)}" cy="${Y(last.v).toFixed(1)}" r="3" fill="${col}"/></svg>`;
 }
+function trPct(sk, total){ return (sk&&total) ? "前"+Math.max(1,Math.ceil(sk/total*100))+"%" : "-"; }
 function trRkd(r){ return r.rkd==null ? "-" : rkdHtml(r); }
 function trSd(r){ return r.sd==null ? "-" : sdHtml(r); }
 async function renderTrend(){
@@ -4738,34 +4755,60 @@ async function renderTrend(){
   main.innerHTML = "<div class='msg'>讀取中…</div>";
   let raw; try{ raw = await trLoad(); }catch(e){ main.innerHTML = "<div class='msg'>讀取失敗："+_e(e.message)+"</div>"; return; }
   const d = trCompute(raw); TR.d = d;
+  const gt = document.getElementById("trGradeTotal"); if (gt && document.activeElement!==gt) gt.value = raw.gradeTotal||"";
   Object.values(TR.charts).forEach(c=>{ try{c.destroy();}catch(e){} }); TR.charts = {};
   if (d.exams.length===0){ main.innerHTML = "<div class='msg'>還沒有任何段考成績。請先到「段考成績」輸入並儲存。</div>"; extra.innerHTML=""; return; }
   const N = Math.max(...d.exams.map(e=>e.n));
-  const sortV = (document.getElementById("trSort")||{}).value || "seat";
+  const allSk = d.exams.flatMap(e=>Object.values(e.school));
+  const NS = allSk.length ? Math.max(...allSk) : 1;
+  const sortV = (document.getElementById("trSort")||{}).value || "school";
   let rows = d.rows.slice();
   if (sortV==="rank") rows.sort((a,b)=>(a.rank??1e9)-(b.rank??1e9)||(a.no||0)-(b.no||0));
   if (sortV==="school") rows.sort((a,b)=>(a.school??1e9)-(b.school??1e9)||(a.no||0)-(b.no||0));
   const latest = d.exams[d.L];
-  let h = `<div class="msg">共 ${d.exams.length} 次段考（最新：${_e(latest.name)}）。格子顯示「班排／校排」，🏅＝該次創個人班排新高。</div><div style="overflow-x:auto;"><table class="merged-table"><thead><tr><th>座號</th><th>姓名</th>`;
-  d.exams.forEach(ex=> h += `<th>${_e(ex.name)}<br><small class="mg-sub">班排／校排</small></th>`);
-  h += `<th>班排進退<br><small class="mg-sub">較上次</small></th><th>校排進退<br><small class="mg-sub">較前3次均</small></th><th>走勢<br><small class="mg-sub">班排</small></th></tr></thead><tbody>`;
+  const missing = d.rows.filter(r=> latest.avg[r.k]!==undefined && latest.school[r.k]===undefined);
+  let h = `<div class="msg">共 ${d.exams.length} 次段考（最新：${_e(latest.name)}）。格子顯示「校排／班排」，🏅＝該次創個人新高。百分位依全年級人數 ${d.total||"?"} 人${d.totalEst?"（估算，請在上方填入實際人數）":""}計算。</div>`;
+  if (allSk.length===0) h += `<div class="mg-note">⚠️ 目前還沒有任何校排資料。請到「段考成績」補登或用 Excel 匯入校排，本頁的校排分析才會出現。</div>`;
+  else if (missing.length) h += `<div class="mg-note">⚠️ 最新一次（${_e(latest.name)}）還有 <b>${missing.length}</b> 位同學沒補登校排：${missing.map(r=>_e(r.name)+"("+r.no+")").join("、")}</div>`;
+  h += `<div style="overflow-x:auto;"><table class="merged-table"><thead><tr><th>座號</th><th>姓名</th>`;
+  d.exams.forEach(ex=> h += `<th>${_e(ex.name)}<br><small class="mg-sub">校排／班排</small></th>`);
+  h += `<th>校排進退<br><small class="mg-sub">較前3次均</small></th><th>校排較上次<br><small class="mg-sub">名數</small></th><th>全年級<br>百分位</th><th>校排<br>最佳</th><th>校排走勢</th><th>班排進退<br><small class="mg-sub">較上次</small></th><th>班排走勢</th></tr></thead><tbody>`;
   rows.forEach(r=>{
     h += `<tr><td>${r.no}</td><td style="font-weight:600;">${_e(r.name)}</td>`;
-    r.hist.forEach(x=> h += `<td>${x.rank==null?"-":x.rank}${x.best?" 🏅":""}<span style="color:#9aa8a1;"> ／ </span>${x.school==null?"-":x.school}</td>`);
-    h += `<td>${trRkd(r)}</td><td>${trSd(r)}</td><td>${trSpark(r,N)}</td></tr>`;
+    r.hist.forEach((x,i)=> h += `<td><b>${x.school==null?"-":x.school}</b>${x.school!=null && d.exams[i] && trSBest(r,i)?" 🏅":""}<span style="color:#9aa8a1;"> ／ </span><span style="color:#6b7a73;">${x.rank==null?"-":x.rank}${x.best?" 🏅":""}</span></td>`);
+    const nm = r.sdn==null ? "-" : `<span class="${r.sdn>0?'ct-up':r.sdn<0?'ct-down':'ct-flat'}" style="font-weight:700;">${r.sdn>0?'▲'+r.sdn:r.sdn<0?'▼'+(-r.sdn):'持平'}</span><br><small class="mg-sub">${r.sprev}→${r.school}</small>`;
+    h += `<td>${trSd(r)}</td><td>${nm}</td><td>${r.school==null?"-":trPct(r.school,d.total)}</td><td>${r.sbestAll==null?"-":r.sbestAll}</td><td>${trSpark(r,NS,"school")}</td><td>${trRkd(r)}</td><td>${trSpark(r,N,"rank")}</td></tr>`;
   });
   h += `</tbody></table></div><div class="mg-note">📌 ${MERGED_NOTE}　走勢線：名次越前面點越高，圓點顏色＝最近一次是進步（紅）、退步（綠）或持平（灰）。</div>`;
   main.innerHTML = h;
-  // ---- 其他區塊 ----
+  // ---- 榜單 ----
   let x = "";
-  // 進退步榜 & 新高 & 各科冠軍
+  const sdRows = d.rows.filter(r=>r.sd);
+  const sUp = sdRows.filter(r=>r.sd.p>=0.05).sort((a,b)=>b.sd.p-a.sd.p).slice(0,5);
+  const sDown = sdRows.filter(r=>r.sd.p<=-0.05).sort((a,b)=>a.sd.p-b.sd.p).slice(0,5);
+  const nRows = d.rows.filter(r=>r.sdn!=null && r.sdn!==0);
+  const nUp = nRows.filter(r=>r.sdn>0).sort((a,b)=>b.sdn-a.sdn).slice(0,5);
+  const nDown = nRows.filter(r=>r.sdn<0).sort((a,b)=>a.sdn-b.sdn).slice(0,5);
+  const sBest = d.rows.filter(r=>r.sbest).sort((a,b)=>a.school-b.school);
+  const liP = (r,up)=> `<li>${_e(r.name)}（${r.no}號）　<b class="${up?'ct-up':'ct-down'}">${up?'▲':'▼'}${Math.abs(r.sd.p).toFixed(1)}%</b>　<span style="color:var(--muted);">${Math.round(r.sd.avg)}→${r.school}</span></li>`;
+  const liN = (r,up)=> `<li>${_e(r.name)}（${r.no}號）　<b class="${up?'ct-up':'ct-down'}">${up?'▲':'▼'}${Math.abs(r.sdn)} 名</b>　<span style="color:var(--muted);">${r.sprev}→${r.school}</span></li>`;
+  x += `<div class="card"><h2>🏫 校排進步榜／退步榜（${_e(latest.name)}）</h2>`;
+  if (allSk.length===0 || sdRows.length===0 && nRows.length===0) x += `<div class="msg">需要本次和至少一次以前都有校排，才會產生榜單。</div>`;
+  else x += `<div class="row" style="align-items:flex-start;gap:28px;"><div><b>📈 進步榜（幅度，較前3次均）</b><ol style="margin:6px 0;padding-left:20px;line-height:1.8;">${sUp.map(r=>liP(r,true)).join("")||"<li>沒有進步 0.05% 以上的同學</li>"}</ol></div><div><b>📉 退步榜（幅度）— 建議私下關心</b><ol style="margin:6px 0;padding-left:20px;line-height:1.8;">${sDown.map(r=>liP(r,false)).join("")||"<li>沒有退步的同學</li>"}</ol></div></div>
+  <div class="row" style="align-items:flex-start;gap:28px;margin-top:6px;"><div><b>📈 進步榜（名數，較上次）</b><ol style="margin:6px 0;padding-left:20px;line-height:1.8;">${nUp.map(r=>liN(r,true)).join("")||"<li>沒有進步的同學</li>"}</ol></div><div><b>📉 退步榜（名數）</b><ol style="margin:6px 0;padding-left:20px;line-height:1.8;">${nDown.map(r=>liN(r,false)).join("")||"<li>沒有退步的同學</li>"}</ol></div><div><b>🏅 校排創個人新高</b><div style="margin-top:6px;line-height:1.8;">${sBest.map(r=>`${_e(r.name)}（第${r.school}名）`).join("、")||"這次沒有人創新高"}</div></div></div>`;
+  x += `</div>`;
+  // ---- 班級在全年級的位置 ----
+  x += `<div class="card"><h2>🏫 全班在全年級的位置</h2><div class="msg">校排名次越小越前面。前20%／前50%／後50% 人數以全年級 ${d.total||"?"} 人${d.totalEst?"（估算）":""}計算；只統計有補登校排的同學。</div><div style="overflow-x:auto;"><table class="merged-table"><thead><tr><th>段考</th><th>有校排人數</th><th>校排平均</th><th>校排中位數</th><th>最佳</th><th>最後</th><th>前20%人數</th><th>前50%人數</th><th>後50%人數</th></tr></thead><tbody>`;
+  d.exams.forEach(ex=> x += `<tr><td style="font-weight:600;">${_e(ex.name)}</td><td>${ex.sn}</td><td>${ex.smean==null?'-':ex.smean.toFixed(0)}</td><td>${ex.smed==null?'-':ex.smed.toFixed(0)}</td><td>${ex.sbest??'-'}</td><td>${ex.sworst??'-'}</td><td>${ex.s20??'-'}</td><td>${ex.s50??'-'}</td><td>${ex.sback??'-'}</td></tr>`);
+  x += `</tbody></table></div><div class="row" style="gap:18px;align-items:flex-start;"><div style="flex:1;min-width:300px;height:250px;"><canvas id="trCvSMean"></canvas></div><div style="flex:1;min-width:300px;height:250px;"><canvas id="trCvDist"></canvas></div></div></div>`;
+  // ---- 班排榜（輔助） ----
   const ups = d.rows.filter(r=>r.rkd>0).sort((a,b)=>b.rkd-a.rkd||a.rank-b.rank).slice(0,5);
   const downs = d.rows.filter(r=>r.rkd<0).sort((a,b)=>a.rkd-b.rkd||b.rank-a.rank).slice(0,5);
   const bests = d.rows.filter(r=>r.hist[d.L] && r.hist[d.L].best).sort((a,b)=>a.rank-b.rank);
   const li = (r,sym)=> `<li>${_e(r.name)}（${r.no}號）　<b class="${r.rkd>0?'ct-up':'ct-down'}">${sym}${Math.abs(r.rkd)}</b>　<span style="color:var(--muted);">${r.rkPrev}→${r.rank}</span></li>`;
-  x += `<div class="card"><h2>🏆 最新一次（${_e(latest.name)}）榜單</h2>`;
+  x += `<div class="card"><h2>🏆 班排榜單（輔助參考，${_e(latest.name)}）</h2>`;
   if (d.L<1) x += `<div class="msg">需要至少 2 次段考才有進退步榜。</div>`;
-  else x += `<div class="row" style="align-items:flex-start;gap:24px;"><div><b>📈 進步榜（班排，較上次）</b><ol style="margin:6px 0;padding-left:20px;line-height:1.8;">${ups.map(r=>li(r,"▲")).join("")||"<li>沒有進步的同學</li>"}</ol></div><div><b>📉 退步榜（班排，較上次）— 建議私下關心</b><ol style="margin:6px 0;padding-left:20px;line-height:1.8;">${downs.map(r=>li(r,"▼")).join("")||"<li>沒有退步的同學</li>"}</ol></div><div><b>🏅 創班排新高</b><div style="margin-top:6px;line-height:1.8;">${bests.map(r=>`${_e(r.name)}（第${r.rank}名）`).join("、")||"這次沒有人創新高"}</div></div></div>`;
+  else x += `<div class="row" style="align-items:flex-start;gap:24px;"><div><b>📈 班排進步榜（較上次）</b><ol style="margin:6px 0;padding-left:20px;line-height:1.8;">${ups.map(r=>li(r,"▲")).join("")||"<li>沒有進步的同學</li>"}</ol></div><div><b>📉 班排退步榜</b><ol style="margin:6px 0;padding-left:20px;line-height:1.8;">${downs.map(r=>li(r,"▼")).join("")||"<li>沒有退步的同學</li>"}</ol></div><div><b>🏅 創班排新高</b><div style="margin-top:6px;line-height:1.8;">${bests.map(r=>`${_e(r.name)}（第${r.rank}名）`).join("、")||"這次沒有人創新高"}</div></div></div>`;
   x += `</div>`;
   x += `<div class="card"><h2>🥇 各科冠軍榜（${_e(latest.name)}，並列皆列出）</h2><div class="row" style="gap:18px;align-items:flex-start;">` + d.subs.map(sj=>{
     const rk = latest.subRank[sj]||{}, sc = latest.sub[sj]||{};
@@ -4773,21 +4816,38 @@ async function renderTrend(){
     const nm = k=>{ const s = d.studs.find(z=>z.k===k); return s?s.name:k; };
     return `<div style="min-width:120px;"><b>${sj}</b><div style="line-height:1.8;margin-top:4px;">${top.map(k=>`${["🥇","🥈","🥉"][rk[k]-1]} ${_e(nm(k))} <span style="color:var(--muted);">${sc[k]}</span>`).join("<br>")||"-"}</div></div>`;
   }).join("") + `</div></div>`;
-  // 全班大盤
-  x += `<div class="card"><h2>📊 全班大盤趨勢</h2><div class="msg">以「每位同學各科平均」為單位：及格＝平均 60 以上；高分＝90 以上；需加油＝不到 60；兩極化差距＝前 25% 同學平均 − 後 25% 同學平均（差距縮小＝全班一起往上）。</div><div style="overflow-x:auto;"><table class="merged-table"><thead><tr><th>段考</th><th>人數</th><th>全班平均</th><th>中位數</th><th>及格率</th><th>高分(≥90)</th><th>需加油(&lt;60)</th><th>兩極化差距</th></tr></thead><tbody>`;
+  // ---- 全班大盤 ----
+  x += `<div class="card"><h2>📊 全班成績大盤趨勢</h2><div class="msg">以「每位同學各科平均」為單位：及格＝平均 60 以上；高分＝90 以上；需加油＝不到 60；兩極化差距＝前 25% 同學平均 − 後 25% 同學平均（差距縮小＝全班一起往上）。</div><div style="overflow-x:auto;"><table class="merged-table"><thead><tr><th>段考</th><th>人數</th><th>全班平均</th><th>中位數</th><th>及格率</th><th>高分(≥90)</th><th>需加油(&lt;60)</th><th>兩極化差距</th></tr></thead><tbody>`;
   d.exams.forEach(ex=> x += `<tr><td style="font-weight:600;">${_e(ex.name)}</td><td>${ex.n}</td><td>${ex.mean==null?'-':ex.mean.toFixed(1)}</td><td>${ex.median==null?'-':ex.median.toFixed(1)}</td><td>${ex.n?Math.round(ex.pass/ex.n*100)+'%':'-'}</td><td>${ex.high}</td><td>${ex.low}</td><td>${ex.gap==null?'-':ex.gap.toFixed(1)}</td></tr>`);
   x += `</tbody></table></div><div style="height:230px;margin-top:10px;"><canvas id="trCvClass"></canvas></div></div>`;
-  // 個人折線圖
-  x += `<div class="card"><h2>🧑‍🎓 個人歷次折線圖</h2><div class="row"><label>選擇同學：<select id="trStu" style="width:auto;" onchange="trDrawStu()">${d.studs.map(s=>`<option value="${s.k}">${s.no}　${_e(s.name)}</option>`).join("")}</select></label></div><div class="msg">名次越前面線越高。左軸＝班排，右軸＝校排（沒補登的次數會斷開）。</div><div style="height:280px;"><canvas id="trCvStu"></canvas></div><div style="font-weight:700;margin:10px 0 4px;">各科班排變化</div><div style="height:280px;"><canvas id="trCvSub"></canvas></div></div>`;
+  // ---- 個人折線圖 ----
+  x += `<div class="card"><h2>🧑‍🎓 個人歷次折線圖</h2><div class="row"><label>選擇同學：<select id="trStu" style="width:auto;" onchange="trDrawStu()">${d.studs.map(s=>`<option value="${s.k}">${s.no}　${_e(s.name)}</option>`).join("")}</select></label></div><div class="msg">名次越前面線越高。左軸＝校排，右軸＝班排（沒補登的次數會斷開）。</div><div style="height:280px;"><canvas id="trCvStu"></canvas></div><div style="font-weight:700;margin:10px 0 4px;">各科班排變化</div><div style="height:280px;"><canvas id="trCvSub"></canvas></div></div>`;
   extra.innerHTML = x;
   if (window.Chart){
     TR.charts.cls = new Chart(document.getElementById("trCvClass"), { type:"line", data:{ labels:d.exams.map(e=>e.name), datasets:[
       { label:"全班平均", data:d.exams.map(e=>e.mean==null?null:Math.round(e.mean*10)/10), borderColor:"#2f5d50", backgroundColor:"#2f5d50", tension:.25 },
       { label:"中位數", data:d.exams.map(e=>e.median==null?null:Math.round(e.median*10)/10), borderColor:"#b98b2c", backgroundColor:"#b98b2c", borderDash:[5,4], tension:.25 } ] },
       options:{ maintainAspectRatio:false, plugins:{ legend:{ position:"bottom" } }, scales:{ y:{ suggestedMin:0, suggestedMax:100 } } } });
+    TR.charts.sm = new Chart(document.getElementById("trCvSMean"), { type:"line", data:{ labels:d.exams.map(e=>e.name), datasets:[
+      { label:"全班校排平均", data:d.exams.map(e=>e.smean==null?null:Math.round(e.smean)), borderColor:"#2f5d50", backgroundColor:"#2f5d50", tension:.25, spanGaps:false },
+      { label:"校排中位數", data:d.exams.map(e=>e.smed==null?null:Math.round(e.smed)), borderColor:"#b98b2c", backgroundColor:"#b98b2c", borderDash:[5,4], tension:.25, spanGaps:false } ] },
+      options:{ maintainAspectRatio:false, plugins:{ legend:{ position:"bottom" }, title:{ display:true, text:"全班校排平均／中位數（越上方越前面）" } }, scales:{ y:{ reverse:true, suggestedMin:1 } } } });
+    const bins = Array(10).fill(0);
+    if (d.total) Object.values(latest.school).forEach(v=>{ bins[Math.min(9, Math.floor((v-1)/d.total*10))]++; });
+    TR.charts.dist = new Chart(document.getElementById("trCvDist"), { type:"bar", data:{ labels:["前10%","10-20%","20-30%","30-40%","40-50%","50-60%","60-70%","70-80%","80-90%","90-100%"], datasets:[{ label:"人數", data:bins, backgroundColor:"#2f5d50" }] },
+      options:{ maintainAspectRatio:false, plugins:{ legend:{ display:false }, title:{ display:true, text:"最新一次：全班在全年級的百分位分布" } }, scales:{ y:{ beginAtZero:true, ticks:{ precision:0 } } } } });
     trDrawStu();
   }
   showMsg("trMsg","");
+}
+function trSBest(r, i){
+  const v = r.hist[i].school; if (v==null) return false;
+  const prev = r.hist.slice(0,i).map(h=>h.school).filter(x=>x!=null);
+  return prev.length>0 && v < Math.min(...prev);
+}
+function trSaveTotal(){
+  const v = Number(document.getElementById("trGradeTotal").value);
+  db.ref("settings/gradeTotal").set(v>0 ? Math.round(v) : null).then(()=>{ showMsg("trMsg", v>0?"已儲存全年級人數："+Math.round(v):"已清除（改用估算）"); renderTrend(); });
 }
 function trDrawStu(){
   const d = TR.d; if (!d || !window.Chart) return;
@@ -4799,19 +4859,19 @@ function trDrawStu(){
   const N = Math.max(...d.exams.map(e=>e.n));
   const maxSk = Math.max(10, ...Object.values(d.exams.flatMap(e=>Object.values(e.school))));
   TR.charts.stu = new Chart(document.getElementById("trCvStu"), { type:"line", data:{ labels, datasets:[
-    { label:"班排", data:rk, borderColor:"#2f5d50", backgroundColor:"#2f5d50", yAxisID:"y", tension:.2, spanGaps:false },
-    { label:"校排", data:sk, borderColor:"#b98b2c", backgroundColor:"#b98b2c", yAxisID:"y2", tension:.2, spanGaps:false } ] },
+    { label:"校排", data:sk, borderColor:"#b98b2c", backgroundColor:"#b98b2c", yAxisID:"y", tension:.2, spanGaps:false },
+    { label:"班排", data:rk, borderColor:"#2f5d50", backgroundColor:"#2f5d50", yAxisID:"y2", tension:.2, spanGaps:false } ] },
     options:{ maintainAspectRatio:false, plugins:{ legend:{ position:"bottom" } }, scales:{
-      y:{ reverse:true, min:1, max:N, title:{display:true,text:"班排"}, ticks:{ precision:0 } },
-      y2:{ reverse:true, position:"right", min:1, max:Math.ceil(maxSk*1.05), title:{display:true,text:"校排"}, grid:{ drawOnChartArea:false } } } } });
+      y:{ reverse:true, min:1, max:Math.ceil(maxSk*1.05), title:{display:true,text:"校排"}, ticks:{ precision:0 } },
+      y2:{ reverse:true, position:"right", min:1, max:N, title:{display:true,text:"班排"}, grid:{ drawOnChartArea:false } } } } });
   const pal = ["#2f5d50","#b98b2c","#c25e00","#3d6fb6","#8e5aa8","#2e7d32","#d32f2f","#607d8b"];
   TR.charts.sub = new Chart(document.getElementById("trCvSub"), { type:"line", data:{ labels, datasets: d.subs.map((sj,i)=>({ label:sj, data:d.exams.map(e=> (e.subRank[sj]||{})[k] ?? null), borderColor:pal[i%pal.length], backgroundColor:pal[i%pal.length], tension:.2, spanGaps:false })) },
     options:{ maintainAspectRatio:false, plugins:{ legend:{ position:"bottom" } }, scales:{ y:{ reverse:true, min:1, max:N, ticks:{ precision:0 }, title:{display:true,text:"各科班排"} } } } });
 }
 function trExport(){
   const d = TR.d; if (!d){ showMsg("trMsg","請先開啟本分頁讓資料載入", true); return; }
-  const aoa = [ ["歷次段考趨勢"], [MERGED_NOTE], ["座號","姓名"].concat(d.exams.flatMap(e=>[e.name+" 班排", e.name+" 校排"])).concat(["班排進退(較上次)","校排進退(較前3次均)"]) ];
-  d.rows.forEach(r=> aoa.push([r.no, r.name].concat(r.hist.flatMap(h=>[h.rank??"", h.school??""])).concat([ r.rkd==null?"":rkdTxt(r)+"（"+rkdSub(r)+"）", r.sd==null?"":sdTxt(r)+"（"+sdSub(r)+"）" ])));
+  const aoa = [ ["歷次段考趨勢"], [MERGED_NOTE], ["座號","姓名"].concat(d.exams.flatMap(e=>[e.name+" 校排", e.name+" 班排"])).concat(["校排進退(較前3次均)","校排較上次名數","全年級百分位","校排最佳","班排進退(較上次)"]) ];
+  d.rows.forEach(r=> aoa.push([r.no, r.name].concat(r.hist.flatMap(h=>[h.school??"", h.rank??""])).concat([ r.sd==null?"":sdTxt(r)+"（"+sdSub(r)+"）", r.sdn==null?"":(r.sdn>0?"▲"+r.sdn:r.sdn<0?"▼"+(-r.sdn):"持平")+"（"+r.sprev+"→"+r.school+"）", r.school==null?"":trPct(r.school,d.total), r.sbestAll??"", r.rkd==null?"":rkdTxt(r)+"（"+rkdSub(r)+"）" ])));
   const fname = "歷次段考趨勢";
   loadXlsxLib().then(XLSX=>{ const ws = XLSX.utils.aoa_to_sheet(aoa); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "趨勢"); XLSX.writeFile(wb, fname+".xlsx"); showMsg("trMsg","已下載 Excel"); })
     .catch(()=>{ downloadCSV(fname+".csv", aoa.slice(2)); showMsg("trMsg","已改下載 CSV"); });
