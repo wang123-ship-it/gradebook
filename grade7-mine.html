@@ -55,10 +55,10 @@ ol.bd li{white-space:nowrap}
 <div id="app"></div>
 <script>
 /* ================= 設定（部署前請改這兩行，說明見 SETUP-mine.md） ================= */
-const FB_CONFIG=null;      // 貼上 Firebase 網頁應用程式設定：{apiKey:"...",authDomain:"...",databaseURL:"...",projectId:"...",appId:"..."}
-const ADMIN_EMAIL='';      // 你的 Google 信箱（只有這個帳號能讀寫）
+const FB_CONFIG={ apiKey:"AIzaSyDCauEZKrHAQS-Hf5J4MCf5g7jhzjbu8QA", authDomain:"ffjh-115-118-grade.firebaseapp.com", databaseURL:"https://ffjh-115-118-grade-default-rtdb.asia-southeast1.firebasedatabase.app", projectId:"ffjh-115-118-grade", storageBucket:"ffjh-115-118-grade.firebasestorage.app", messagingSenderId:"6674249021", appId:"1:6674249021:web:a6f64326714f5952140154" };
+const ADMIN_EMAIL='wang123@gmail.com,wang123@ffjh.tyc.edu.tw';      // 管理員 Google 信箱（可用逗號放多個，要和 Firebase 規則一致）
 /* ============================================================================ */
-const VER='v1.0 · 12-04';
+const VER='v1.0 · 12-04 (Firebase)';
 const ALLK=['國','英','數','自','地','歷','公','社'];
 const SN={國:'國文',英:'英文',數:'數學',自:'自然',地:'地理',歷:'歷史',公:'公民',社:'社會',T:'總分'};
 const DEMO=!FB_CONFIG;
@@ -435,7 +435,7 @@ async function boot(){
   try{await initBackend()}catch(e){$('#app').innerHTML='<div class="login"><h1>載入失敗</h1><p>'+esc(e.message)+'</p></div>';return}
   AUTH.onUser(async u=>{
     S.user=u;S.ok=false;
-    if(u){S.ok=DEMO||(ADMIN_EMAIL&&u.email.toLowerCase()===ADMIN_EMAIL.toLowerCase());
+    if(u){S.ok=DEMO||(ADMIN_EMAIL.toLowerCase().split(',').map(x=>x.trim()).includes(u.email.toLowerCase()));
       if(S.ok){try{await loadAll()}catch(e){S.ok=false;$('#app').innerHTML='<div class="login"><h1>讀取失敗</h1><p>'+esc(e.message)+'</p><p class="note">請確認安全規則已貼上、且登入的是管理員信箱。</p></div>';return}}}
     render();
   });
