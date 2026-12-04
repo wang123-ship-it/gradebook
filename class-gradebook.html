@@ -1112,7 +1112,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02o";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02p";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -3024,22 +3024,43 @@ function praiseMissingNote(rows, opt){
   if (!miss.length) return "";
   return `<div class="no-print" style="font-size:12px;color:#c96a3e;margin-bottom:8px;">ℹ️ 班排前三名但不在家長同意名單（未印稱讚小語）：${miss.map(r=>`${r.no}號${r.name}`).join("、")}。如家長同意，請到上方名單勾選後重新產生。</div>`;
 }
+function schoolRankVal(stuKey, schoolRankData, start, end){
+  const majors = Object.entries(examsCache).filter(([k,e])=>e.isMajor && (e.date||"")>=start && (e.date||"")<=end && (schoolRankData[k]||{})[stuKey]!==undefined && (schoolRankData[k]||{})[stuKey]!==null && (schoolRankData[k]||{})[stuKey]!=="").sort((a,b)=>(a[1].date||"").localeCompare(b[1].date||""));
+  if (!majors.length) return null;
+  const v = Number(schoolRankData[majors[majors.length-1][0]][stuKey]);
+  return v>0 ? v : null;
+}
+/* 排名區：① 班排　② 校排（獨立一行）　③ 班排進退（名數）　④ 校排進退（名數＋較前3次均 %） */
 function rankLineHtml(r, stuKey, opt, schoolRankData, start, end){
   if (!rankOptInCache[stuKey]) return "";
-  const parts = [];
-  if (opt.classRank && r.rank!==null) parts.push(`班排 ${r.rank}／${r.rankTotal}`);
-  if (opt.schoolRank){ const t = schoolRankText(stuKey, schoolRankData, start, end); if (t) parts.push(t); }
-  let delta = "";
+  let h = "", first = true;
+  const note = `<span class="st-rk-note">（依家長同意提供）</span>`;
+  const line = (icon, t)=>{ h += `<div class="st-rank">${icon} ${t}${first?note:""}</div>`; first = false; };
+  if (opt.classRank && r.rank!==null) line("🔒", `班排 ${r.rank}／${r.rankTotal}`);
+  if (opt.schoolRank){ const sv = schoolRankVal(stuKey, schoolRankData, start, end); if (sv!==null) line(first?"🔒":"🏫", `校排 第 ${sv} 名`); }
+  if (!h) return "";
   if (opt.classRank && r.rank!==null){
     const pv = prevClassRankOf(stuKey, start);
     if (pv){
       const d = pv.rank - r.rank;
-      delta = d>0 ? `<div class="st-rkd up">▲ 班排進步 ${d} 名<span class="st-rkd-s">（上次 ${pv.rank}　→　這次 ${r.rank}）</span></div>`
-            : d<0 ? `<div class="st-rkd down">▼ 班排退步 ${-d} 名<span class="st-rkd-s">（上次 ${pv.rank}　→　這次 ${r.rank}）</span></div>`
-            : `<div class="st-rkd same">➡ 班排與上次相同<span class="st-rkd-s">（第 ${r.rank} 名）</span></div>`;
+      h += d>0 ? `<div class="st-rkd up">▲ 班排進步 ${d} 名<span class="st-rkd-s">（上次 ${pv.rank}　→　這次 ${r.rank}）</span></div>`
+         : d<0 ? `<div class="st-rkd down">▼ 班排退步 ${-d} 名<span class="st-rkd-s">（上次 ${pv.rank}　→　這次 ${r.rank}）</span></div>`
+         : `<div class="st-rkd same">➡ 班排與上次相同<span class="st-rkd-s">（第 ${r.rank} 名）</span></div>`;
     }
   }
-  return parts.length ? `<div class="st-rank">🔒 ${parts.join("　")}<span class="st-rk-note">（依家長同意提供）</span></div>${delta}` : "";
+  if (opt.schoolRank){
+    const sd = schoolDeltaOf(stuKey, schoolRankData, start, end);
+    if (sd){
+      const n = sd.prev - sd.cur, ap = Math.round(Math.abs(sd.p)*10)/10;
+      const pc = sd.p>=0.05 ? `<span style="color:#c62828;">校排進退 ▲${ap}%</span>` : sd.p<=-0.05 ? `<span style="color:#2e7d32;">校排進退 ▼${ap}%</span>` : `<span>校排進退 持平</span>`;
+      const sub = `<span class="st-rkd-s">（上次 ${sd.prev}　→　這次 ${sd.cur}）</span>`;
+      if (sd.top) h += `<div class="st-rkd same">🏆 校排維持頂尖${sub}</div>`;
+      else h += n>0 ? `<div class="st-rkd up">▲ 校排進步 ${n} 名${sub}　${pc}</div>`
+            : n<0 ? `<div class="st-rkd down">▼ 校排退步 ${-n} 名${sub}　${pc}</div>`
+            : `<div class="st-rkd same">➡ 校排與上次相同${sub}　${pc}</div>`;
+    }
+  }
+  return h;
 }
 /* 校排進退步：(前三次校排平均 − 本次校排) ÷ 前三次校排平均。前三次平均 250 名以後，6%～10% 併入「10～19%」級 */
 function schoolDeltaOf(stuKey, schoolRankData, start, end){
@@ -3053,11 +3074,11 @@ function schoolDeltaOf(stuKey, schoolRankData, start, end){
   const cur = Number(schoolRankData[ck][stuKey]); if (!(cur>0)) return null;
   const vals = prevs.map(([k])=>Number(schoolRankData[k][stuKey])).filter(v=>v>0);
   if (!vals.length) return null;
-  const avg = vals.reduce((a,b)=>a+b,0)/vals.length;
-  if (avg<=10 && cur<=10) return { top:true, p:(avg-cur)/avg*100, tier:0, avg, cur, n:vals.length };
+  const avg = vals.reduce((a,b)=>a+b,0)/vals.length, prev = vals[vals.length-1];
+  if (avg<=10 && cur<=10) return { top:true, p:(avg-cur)/avg*100, tier:0, avg, cur, prev, n:vals.length };
   const p = (avg-cur)/avg*100, ap = Math.abs(p), lo = avg>=250 ? 6 : 10;
   const tier = ap>=30 ? 3 : ap>=20 ? 2 : ap>=lo ? 1 : 0;
-  return { p, tier, avg, cur, n:vals.length };
+  return { p, tier, avg, cur, prev, n:vals.length };
 }
 let _lastAllScores = {};
 function prevClassRankOf(stuKey, start){
@@ -3176,7 +3197,7 @@ function generateStrips8(){
       if (showProg){
         const pg = calcProgressText(r.stuKey, examsCache, schoolRankData, start, end);
         if (pg){
-          if (pg.text) progHtml += `<span class="st-prog ${pg.kind}">${pg.text}</span> `;
+          
           if (pg.record) progHtml += `<span class="st-prog up">🏆 創個人新高</span> `;
         }
       }
@@ -3245,7 +3266,7 @@ function generateStudentReports(){
       if (showProg){
         const pg = calcProgressText(r.stuKey, examsCache, schoolRankData, start, end);
         if (pg){
-          if (pg.text) progHtml += `<span class="st-prog ${pg.kind}">${pg.text}</span> `;
+          
           if (pg.record) progHtml += `<span class="st-prog up">🏆 創個人新高</span> `;
         }
       }
@@ -3295,7 +3316,7 @@ function generateFullReports(){
       let progHtml = "";
       if (showProg){
         const pg = calcProgressText(r.stuKey, examsCache, schoolRankData, start, end);
-        if (pg){ if (pg.text) progHtml += `<span class="st-prog ${pg.kind}">${pg.text}</span> `; if (pg.record) progHtml += `<span class="st-prog up">🏆 創個人新高</span> `; }
+        if (pg){  if (pg.record) progHtml += `<span class="st-prog up">🏆 創個人新高</span> `; }
       }
       if (ex.cm && ex.cm.ups.length) progHtml += `<span class="st-prog up">👏 進步科目：${ex.cm.ups.join("、")}</span>`;
       const radar = (opt.band && ex.subjList.length>=3) ? `<div style="text-align:center;">${radarSvg(ex.subjList, ex.cur, ex.prevVals, 260)}<div style="font-size:16px;color:#555;">━ 這次　<span style="color:#9aa5a0;">┅ 上次段考</span></div></div>` : "";
