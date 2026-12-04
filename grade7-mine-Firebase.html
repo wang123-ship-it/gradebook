@@ -58,7 +58,7 @@ ol.bd li{white-space:nowrap}
 const FB_CONFIG={ apiKey:"AIzaSyDCauEZKrHAQS-Hf5J4MCf5g7jhzjbu8QA", authDomain:"ffjh-115-118-grade.firebaseapp.com", databaseURL:"https://ffjh-115-118-grade-default-rtdb.asia-southeast1.firebasedatabase.app", projectId:"ffjh-115-118-grade", storageBucket:"ffjh-115-118-grade.firebasestorage.app", messagingSenderId:"6674249021", appId:"1:6674249021:web:a6f64326714f5952140154" };
 const ADMIN_EMAIL='wang123@gmail.com,wang123@ffjh.tyc.edu.tw';      // 管理員 Google 信箱（可用逗號放多個，要和 Firebase 規則一致）
 /* ============================================================================ */
-const VER='v1.2 · 12-04 (Firebase)';
+const VER='v1.3 · 12-04 (Firebase)';
 const ALLK=['國','英','數','自','地','歷','公','社'];
 const SN={國:'國文',英:'英文',數:'數學',自:'自然',地:'地理',歷:'歷史',公:'公民',社:'社會',T:'總分'};
 const DEMO=!FB_CONFIG;
@@ -198,7 +198,7 @@ async function initBackend(){
 }
 
 /* ================= 狀態 ================= */
-const S={user:null,ok:false,exams:[],sc:{},names:{},set:{myClass:'703',mode:'same',partial:'skip',special:{'709':'藝才班'}},C:{},SE:[],tab:'over',eid:null,key:'T',charts:{},imp:null,msg:'',stu:null,cmpCls:''};
+const S={user:null,ok:false,exams:[],sc:{},names:{},set:{myClass:'703',mode:'same',partial:'sum',special:{'709':'藝才班'}},C:{},SE:[],tab:'over',eid:null,key:'T',charts:{},imp:null,msg:'',stu:null,cmpCls:''};
 const myC=()=>S.set.myClass||'703';
 const spc=c=>(S.set.special||{})[c]||'';
 async function loadAll(){
@@ -206,12 +206,12 @@ async function loadAll(){
   S.exams=Object.keys(ex).map(id=>({id,...ex[id]}));
   S.sc=await DBX.get('scores')||{};
   S.names=await DBX.get('names')||{};
-  S.set={myClass:'703',mode:'same',partial:'skip',special:{'709':'藝才班'},...(await DBX.get('settings')||{})};
+  S.set={myClass:'703',mode:'same',partial:'sum',special:{'709':'藝才班'},...(await DBX.get('settings')||{})};
   recompute();
 }
 function recompute(){
   S.SE=sortedExams(S.exams);S.C={};
-  S.SE.forEach(e=>{S.C[e.id]=compute(e.subj||['國','英','數','自','地','歷','公'],S.sc[e.id]||{},S.set.partial,e.useT)});
+  S.SE.forEach(e=>{S.C[e.id]=compute(e.subj||['國','英','數','自','地','歷','公'],S.sc[e.id]||{},S.set.partial==='skip'?'skip':'sum',e.useT)});
   if(!S.SE.find(e=>e.id===S.eid))S.eid=S.SE.length?S.SE[S.SE.length-1].id:null;
 }
 const exIdx=id=>S.SE.findIndex(e=>e.id===id);
@@ -328,7 +328,7 @@ function vMine(){
   if(!S.eid)return noData();
   const mc=myC(),idx=exIdx(S.eid),c=S.C[S.eid];
   const mem=c.list.filter(x=>x.cls===mc).sort((a,b)=>(a.g??1e9)-(b.g??1e9)||a.seat-b.seat);
-  let h=`<div class="phdr">${mc} 班校排進退｜${esc(S.SE[idx].name)}｜導師自用，勿發給學生</div><div class="row noprint">${examSel('es','setEid(this.value)')}${modeSel()}<button class="btn gray sm" onclick="window.print()">🖨 列印</button><button class="btn sm" onclick="exportMine()">⬇ 匯出 Excel（可匯入 703 看板的校排名）</button></div>`;
+  let h=`<div class="phdr">${mc} 班校排進退｜${esc(S.SE[idx].name)}｜導師自用，勿發給學生</div><div class="row noprint">${examSel('es','setEid(this.value)')}${modeSel()}<button class="btn gray sm" onclick="window.print()">🖨 列印</button><button class="btn sm" onclick="exportMine()">⬇ 匯出本次校排</button><button class="btn sm" onclick="exportAllMine()">⬇ 匯出全部考試校排（每次一個分頁＋總表）</button></div>`;
   if(!mem.length)return h+`<div class="box">這次考試沒有 ${mc} 班的資料。</div>`;
   h+=`<div class="note">${NOTE_PROG}　全年級 ${c.N} 人。</div>`;
   const hist=S.SE.slice(0,idx+1).filter(e=>S.set.mode==='all'||e.type===S.SE[idx].type).slice(-6);
@@ -346,7 +346,75 @@ function vMine(){
   stats.forEach(s=>{h+=`<tr><td class="l">${esc(s.e.name)}</td><td>${s.n}</td><td>${s.n?fmt(s.mean):'—'}</td><td>${s.n?fmt(s.med):'—'}</td><td>${s.best??'—'}</td><td>${s.worst??'—'}</td><td>${s.n?s.t20:'—'}</td><td>${s.n?s.t50:'—'}</td><td>${s.n?s.n-s.t50:'—'}</td></tr>`});
   h+=`</tbody></table><div class="cv noprint"><canvas id="cvMine"></canvas></div>`;
   S.after=()=>{if(!window.Chart)return;S.charts.m=new Chart($('#cvMine'),{type:'line',data:{labels:stats.map(s=>s.e.name),datasets:[{label:'全班校排平均',data:stats.map(s=>s.mean==null?null:Math.round(s.mean)),borderColor:'#2f5d50',backgroundColor:'#2f5d50',tension:.2},{label:'校排中位數',data:stats.map(s=>s.med==null?null:Math.round(s.med)),borderColor:'#b98b2c',backgroundColor:'#b98b2c',borderDash:[5,4],tension:.2}]},options:{maintainAspectRatio:false,scales:{y:{reverse:true,title:{display:true,text:'校排（越上面越前面）'}}},plugins:{legend:{position:'bottom'}}}})};
+  h+=ckHtml();
   return h;
+}
+
+/* ---- 與 703 看板核對 ---- */
+const CNUM={一:1,二:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10};
+function ordOf(name){let m=String(name).match(/第\s*([一二三四五六七八九十\d]+)\s*次/)||String(name).match(/([一二三四五六七八九十])\s*段/)||String(name).match(/模擬考\s*([一二三四五六七八九十\d]+)/);if(!m)return null;const x=m[1];return /^\d+$/.test(x)?+x:CNUM[x]||null}
+const typeOf=n=>/模擬/.test(n)?'模擬考':'段考';
+function parseGB(wb){
+  const out=[];
+  wb.SheetNames.forEach(sn=>{
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:null});
+    let h=-1;for(let i=0;i<Math.min(rows.length,8);i++){if((rows[i]||[]).some(c=>/座號/.test(String(c||'')))){h=i;break}}
+    if(h<0)return;const H=rows[h].map(c=>String(c==null?'':c).trim());const cs=H.findIndex(x=>/座號/.test(x));
+    const colsA=[];H.forEach((x,i)=>{const m=x.match(/^(.+)\s校排$/);if(m)colsA.push({name:m[1].trim(),col:i})});
+    if(colsA.length){colsA.forEach(c=>{const vals={};for(let i=h+1;i<rows.length;i++){const r=rows[i]||[];const seat=toNum(r[cs]);if(!isNum(seat))continue;const v=toNum(r[c.col]);if(v!=null)vals[seat]=v}out.push({name:c.name,date:'',vals})});return}
+    const ce=H.findIndex(x=>/^考試$/.test(x)),cr=H.findIndex(x=>/^校排名$/.test(x)),cd=H.findIndex(x=>/^日期$/.test(x));
+    if(ce>=0&&cr>=0){const g={};for(let i=h+1;i<rows.length;i++){const r=rows[i]||[];const seat=toNum(r[cs]);const en=String(r[ce]||'').trim();if(!isNum(seat)||!en)continue;const o=g[en]=g[en]||{name:en,date:cd>=0?String(r[cd]||''):'',vals:{}};const v=toNum(r[cr]);if(v!=null)o.vals[seat]=v}Object.values(g).forEach(o=>out.push(o))}
+  });
+  return out;
+}
+function guessMap(gx){
+  const m={};gx.forEach((g,i)=>{let hit=S.SE.find(e=>e.name===g.name);
+    if(!hit){const o=ordOf(g.name),t=typeOf(g.name);if(o!=null)hit=S.SE.find(e=>ordOf(e.name)===o&&e.type===t)}
+    if(!hit&&S.SE[i]&&typeOf(g.name)===S.SE[i].type)hit=S.SE[i];
+    m[i]=hit?hit.id:''});
+  return m;
+}
+async function ckFile(inp){
+  const f=inp.files[0];if(!f)return;
+  try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const gx=parseGB(wb);
+    if(!gx.length){S.ck={err:'這個檔案看不到校排資料。請在 703 看板「📈 歷次趨勢」按「匯出 Excel」，或用「匯出全部考試成績」，再上傳。'};}
+    else S.ck={file:f.name,gx,map:guessMap(gx)};
+  }catch(e){S.ck={err:'讀檔失敗：'+e.message}}
+  const b=$('#ckBox');if(b)b.innerHTML=ckBody();
+}
+function ckBody(){
+  const K=S.ck;if(!K)return '<div class="note">上傳 703 看板匯出的 Excel（歷次趨勢，或全部考試成績），系統會逐人逐次比對校排。</div>';
+  if(K.err)return `<div class="err">${esc(K.err)}</div>`;
+  const mc=myC();let h=`<div class="note">檔案：${esc(K.file)}　請確認下面每次考試對到正確的全校面板考試：</div><table style="width:auto"><thead><tr><th class="l">703 看板的考試</th><th>對應全校面板的考試</th><th>有校排人數</th></tr></thead><tbody>`;
+  K.gx.forEach((g,i)=>{h+=`<tr><td class="l">${esc(g.name)}</td><td><select onchange="S.ck.map[${i}]=this.value;$('#ckBox').innerHTML=ckBody()"><option value="">（不比對）</option>${S.SE.map(e=>`<option value="${e.id}" ${K.map[i]===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select></td><td>${Object.keys(g.vals).length}</td></tr>`});
+  h+='</tbody></table>';
+  const diffs=[];let cmp=0,same=0;
+  K.gx.forEach((g,i)=>{const eid=K.map[i];if(!eid)return;const e=S.SE.find(x=>x.id===eid),c=S.C[eid];
+    const seats=[...new Set([...Object.keys(g.vals).map(Number),...c.list.filter(x=>x.cls===mc).map(x=>x.seat)])].sort((a,b)=>a-b);
+    seats.forEach(seat=>{const sid=mc+pad2(seat),r=c.map[sid],bv=r&&r.g!=null?r.g:null,gv=g.vals[seat]!=null?g.vals[seat]:null;
+      if(bv==null&&gv==null)return;cmp++;if(bv===gv){same++;return}
+      let why,d=null;
+      if(gv==null)why='703 看板沒填';else if(bv==null)why='全校面板沒有（缺科或沒這位）';
+      else{d=gv-bv;why=d%100===0?'差整百，703 看板疑似打錯':Math.abs(d)<=3?'差 1～3 名：多半是缺科同學的處理方式不同':'差距較大，請逐筆確認'}
+      diffs.push({seat,name:nameOf(sid),exam:e.name,bv,gv,d,why})})});
+  h+=`<div class="box" style="margin-top:12px"><b>比對結果：</b>共比對 ${cmp} 格，一致 <b class="ok">${same}</b>，不一致 <b class="${diffs.length?'err':'ok'}">${diffs.length}</b>${diffs.length?'':' ✅ 兩邊完全一致'}</div>`;
+  if(diffs.length){
+    h+=`<div class="scroll" style="max-height:50vh"><table class="sortable"><thead><tr><th>座號</th><th>姓名</th><th>考試</th><th>全校面板</th><th>703 看板</th><th>差（703−面板）</th><th class="l">可能原因</th></tr></thead><tbody>${diffs.map(x=>`<tr><td>${x.seat}</td><td>${esc(x.name)}</td><td>${esc(x.exam)}</td><td>${x.bv??'—'}</td><td>${x.gv??'—'}</td><td data-v="${x.d??''}">${x.d==null?'—':(x.d>0?'+':'')+x.d}</td><td class="l">${esc(x.why)}</td></tr>`).join('')}</tbody></table></div><div class="note">全校面板的數字是由同事的 Excel 直接算出（匯入時已和她表內的校排名逐筆比對）；703 看板有誤時，用上方「匯出全部考試校排」匯進 703 看板修正。目前缺科設定：${S.set.partial==='skip'?'不列入校排':'依已有科目加總（同同事表）'}。</div>`;
+  }
+  return h;
+}
+function ckHtml(){return `<h2 class="noprint">🔍 與 703 看板核對</h2><div class="noprint"><label class="btn gray">⬆ 上傳 703 看板匯出的 Excel<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="ckFile(this)"></label> <span class="note">（703 看板「📈 歷次趨勢」→ 匯出 Excel）</span><div id="ckBox" style="margin-top:10px">${ckBody()}</div></div>`}
+function exportAllMine(){
+  const mc=myC(),wb=XLSX.utils.book_new(),used={};
+  const nm=n=>{let b=String(n).replace(/[\\\/?*\[\]:]/g,'').slice(0,28)||'sheet',x=b,i=2;while(used[x])x=b+(i++);used[x]=1;return x};
+  const ex=S.SE.filter(e=>S.C[e.id].list.some(x=>x.cls===mc));
+  ex.forEach(e=>{const c=S.C[e.id],rows=c.list.filter(x=>x.cls===mc).sort((a,b)=>a.seat-b.seat);
+    const aoa=[['座號','姓名','總分','校排名']];rows.forEach(x=>aoa.push([x.seat,nameOf(x.sid),x.t??'',x.g??'']));
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),nm(e.name))});
+  const seats=[...new Set(ex.flatMap(e=>S.C[e.id].list.filter(x=>x.cls===mc).map(x=>x.seat)))].sort((a,b)=>a-b);
+  const tot=[['座號','姓名',...ex.map(e=>e.name+' 校排')]];seats.forEach(sn=>{const sid=mc+pad2(sn);tot.push([sn,nameOf(sid),...ex.map(e=>{const r=S.C[e.id].map[sid];return r&&r.g!=null?r.g:''})])});
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(tot),nm('校排總表'));
+  XLSX.writeFile(wb,`${mc}_全部考試校排.xlsx`);
 }
 function exportMine(){
   const mc=myC(),e=S.SE[exIdx(S.eid)],c=S.C[e.id];
@@ -380,7 +448,7 @@ function vData(){
   h+=S.SE.length?`<table><thead><tr><th class="l">考試</th><th>類型</th><th>日期</th><th>科目</th><th>有校排人數</th><th></th></tr></thead><tbody>${S.SE.map(e=>`<tr><td class="l">${esc(e.name)}</td><td>${esc(e.type)}</td><td>${esc(e.date||'')}</td><td>${(e.subj||[]).map(k=>SN[k]).join('')||'—'}</td><td>${S.C[e.id].N}</td><td><button class="btn red sm" onclick="delExam('${e.id}')">刪除</button></td></tr>`).join('')}</tbody></table>`:'<div class="note">還沒有考試。</div>';
   h+=`<h2>新增考試</h2><div class="row"><label>名稱：<input type="text" id="nxN" placeholder="例：七上第二次段考" size="18"></label><label>類型：<select id="nxT"><option>段考</option><option>模擬考</option></select></label><label>日期：<input type="date" id="nxD"></label><button class="btn" onclick="addExam()">新增</button></div><div class="note">段考與模擬考分開比較（預設「只比同類型」），所以九年級模擬考不會拿去跟七年級段考比。</div>`;
   h+=`<h2>匯入成績（同事的 Excel）</h2><div class="row"><label>匯入到：<select id="imE" onchange="if(S.imp){S.imp.eid=this.value;$('#imBox').innerHTML=impHtml()}">${S.SE.map(e=>`<option value="${e.id}" ${e.id===S.eid?'selected':''}>${esc(e.name)}</option>`).join('')}</select></label><input type="file" id="imF" accept=".xlsx,.xls" onchange="impFile(this)"></div><div id="imBox">${S.imp?impHtml():''}</div><div class="note">分頁名稱需為班級（701～716）；欄位要有「座號」與科目；「生物」會當作自然。<b>其他班的姓名不會存起來</b>，只保留我的班（${myC()}）的姓名。</div>`;
-  h+=`<h2>設定</h2><div class="row"><label>我的班級：<input type="text" id="stC" value="${esc(myC())}" size="4"></label><label>缺科同學：<select id="stP"><option value="skip" ${S.set.partial!=='sum'?'selected':''}>不列入校排（預設，較公平）</option><option value="sum" ${S.set.partial==='sum'?'selected':''}>依已有科目加總排名（同同事的表）</option></select></label><label>特殊班（不當作缺資料）：<input type="text" id="stS" value="${esc(Object.entries(S.set.special||{}).map(([c,n])=>c+':'+n).join(','))}" size="18" placeholder="709:藝才班"></label><button class="btn gray sm" onclick="saveSet()">儲存</button></div><div class="note">每次考試的科目由匯入的表自動決定（七科、五科如國英數自社都可以），不用另外設定。</div>`;
+  h+=`<h2>設定</h2><div class="row"><label>我的班級：<input type="text" id="stC" value="${esc(myC())}" size="4"></label><label>缺科同學：<select id="stP"><option value="sum" ${S.set.partial!=='skip'?'selected':''}>依已有科目加總排名（同同事的表，預設）</option><option value="skip" ${S.set.partial==='skip'?'selected':''}>不列入校排（缺科者不排名）</option></select></label><label>特殊班（不當作缺資料）：<input type="text" id="stS" value="${esc(Object.entries(S.set.special||{}).map(([c,n])=>c+':'+n).join(','))}" size="18" placeholder="709:藝才班"></label><button class="btn gray sm" onclick="saveSet()">儲存</button></div><div class="note">每次考試的科目由匯入的表自動決定（七科、五科如國英數自社都可以），不用另外設定。</div>`;
   h+=`<h2>備份</h2><div class="row"><button class="btn gray" onclick="backup()">⬇ 下載備份檔 (JSON)</button><label class="btn gray">⬆ 匯入備份<input type="file" accept=".json" hidden onchange="restore(this)"></label></div><div class="note">建議每次匯入新成績後下載一份，存到你的雲端硬碟。</div><div id="dmsg" class="${S.msg.startsWith('✅')?'ok':'warn'}">${esc(S.msg)}</div>`;
   return h;
 }
@@ -403,7 +471,7 @@ async function impFile(inp){
 function impHtml(){
   const {res}=S.imp;if(res.err.length)return `<div class="err">${res.err.map(esc).join('<br>')}</div>`;
   const cl=Object.keys(res.classes).sort(),subj=res.keys;
-  const useT=totalIsGiven(res),sc=classesToScores(res,useT),cp=compute(subj,sc,S.set.partial,useT);
+  const useT=totalIsGiven(res),sc=classesToScores(res,useT),cp=compute(subj,sc,S.set.partial==='skip'?'skip':'sum',useT);
   let tot=0,inc=[],mism=0,msamp=[],refN=0;
   cl.forEach(c=>res.classes[c].forEach(r=>{tot++;const x=cp.map[c+pad2(r.seat)];if(x&&!x.complete)inc.push(c+pad2(r.seat));
     if(r.ref!=null&&x&&x.complete){refN++;if(x.g!==r.ref){mism++;if(msamp.length<6)msamp.push(`${c+pad2(r.seat)}（表內${r.ref}／我算${x.g}）`)}}}));
@@ -411,7 +479,7 @@ function impHtml(){
   const cnt=cl.map(c=>({c,n:res.classes[c].filter(r=>Object.keys(r.vals).length).length}));const mx=Math.max(...cnt.map(x=>x.n));
   const nodata=tot-cnt.reduce((a,x)=>a+x.n,0);
   let h=`<div class="box"><b>${esc(S.imp.file)}</b>：${cl.length} 班、${tot} 人（有成績 ${tot-nodata} 人），科目：${subj.map(k=>SN[k]).join('、')}<br>各班有成績人數：${cnt.map(x=>spc(x.c)?`${x.c}(${esc(spc(x.c))}):${x.n}`:x.n<mx*0.6?`<b class="warn">${x.c}:${x.n}</b>`:`${x.c}:${x.n}`).join('　')}${cnt.some(x=>!spc(x.c)&&x.n<mx*0.6)?'　<span class="warn">← 橘色的班人數明顯較少；若本來就是小班可忽略，若是還沒輸入完，匯入後全年級校排會偏小</span>':''}<br>可排名 <b>${cp.N}</b> 人；缺科 <b class="${inc.length?'warn':''}">${inc.length}</b> 人${inc.length?'（'+inc.slice(0,12).join('、')+(inc.length>12?'…':'')+'，不列入排名）':''}`;
-  if(refN)h+=`<br>和表內「校排名」欄比對：${refN} 人中 <b class="${mism?'warn':'ok'}">${mism}</b> 人不同${mism?'：'+msamp.join('、')+'。原因通常是：同事的表把「缺科同學的部分總分」也拿來排名，造成排在他們後面的人多差 1 名。想完全比照她的表，到「設定」把缺科處理改成「依已有科目加總」':'，全部一致 ✅'}`;
+  if(refN)h+=`<br>和表內「校排名」欄比對：${refN} 人中 <b class="${mism?'warn':'ok'}">${mism}</b> 人不同${mism?'：'+msamp.join('、')+'。原因通常是：缺科同學的處理方式不同（同事的表會把部分總分也拿來排名）。目前設定是「'+(S.set.partial==='skip'?'不列入校排':'依已有科目加總')+'」，可到「設定」切換':'，全部一致 ✅'}`;
   if(useT)h+=`<br><span class="warn">⚠ 這份表的「總分」比各科加總大（只有 ${subj.map(k=>SN[k]).join('、')} 的明細）。校排會以<b>表內總分</b>為準；各科校排只會顯示有明細的科目。</span>`;
   if(res.warn.length)h+=`<br><span class="warn">${res.warn.map(esc).join('；')}</span>`;
   h+=`<br>將寫入：<b>${esc((S.exams.find(e=>e.id===S.imp.eid)||{}).name||'')}</b>（會覆蓋這次考試原有的分數）</div><button class="btn" onclick="impGo()">✅ 確認寫入</button>`;
