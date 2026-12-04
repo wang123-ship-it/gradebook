@@ -341,6 +341,17 @@
     .report-sheet{ border:1px solid #999; box-shadow:none; }
     .wrap{ max-width:100%; padding:0; }
   }
+
+  /* v12-02q 成績單：創個人最高校排／進步科目 字體放大 */
+  .card4 .st-progline{ font-size:19px !important; line-height:1.5 !important; }
+  .card4.c6 .st-progline{ font-size:16px !important; }
+  .card4 .st-prog{ font-size:inherit !important; padding:2px 9px !important; font-weight:800 !important; }
+  .card4 .st-prog.rec{ font-size:21px !important; padding:3px 11px !important; }
+  .card4.c6 .st-prog.rec{ font-size:17px !important; }
+  .full-page .fp-bars .st-prog{ font-size:24px !important; padding:3px 12px !important; font-weight:800 !important; }
+  .full-page .fp-bars .st-prog.rec{ font-size:27px !important; padding:4px 14px !important; }
+  .full-page .fp-bars .st-progline{ font-size:24px !important; line-height:1.6 !important; }
+  .strip .st-prog.rec{ font-size:13px; }
 </style>
 </head>
 <body>
@@ -1112,7 +1123,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02p";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02q";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -3198,7 +3209,7 @@ function generateStrips8(){
         const pg = calcProgressText(r.stuKey, examsCache, schoolRankData, start, end);
         if (pg){
           
-          if (pg.record) progHtml += `<span class="st-prog up">🏆 創個人新高</span> `;
+          if (pg.record) progHtml += `<span class="st-prog up rec">🏆 創個人最高校排</span> `;
         }
       }
       if (ex.cm && ex.cm.ups.length) progHtml += `<span class="st-prog up">👏 進步：${ex.cm.ups.length>3 ? ex.cm.ups.slice(0,3).join("、")+"等"+ex.cm.ups.length+"科" : ex.cm.ups.join("、")}</span>`;
@@ -3267,7 +3278,7 @@ function generateStudentReports(){
         const pg = calcProgressText(r.stuKey, examsCache, schoolRankData, start, end);
         if (pg){
           
-          if (pg.record) progHtml += `<span class="st-prog up">🏆 創個人新高</span> `;
+          if (pg.record) progHtml += `<span class="st-prog up rec">🏆 創個人最高校排</span> `;
         }
       }
       if (ex.cm && ex.cm.ups.length) progHtml += `<span class="st-prog up">👏 進步：${ex.cm.ups.join("、")}</span>`;
@@ -3316,7 +3327,7 @@ function generateFullReports(){
       let progHtml = "";
       if (showProg){
         const pg = calcProgressText(r.stuKey, examsCache, schoolRankData, start, end);
-        if (pg){  if (pg.record) progHtml += `<span class="st-prog up">🏆 創個人新高</span> `; }
+        if (pg){  if (pg.record) progHtml += `<span class="st-prog up rec">🏆 創個人最高校排</span> `; }
       }
       if (ex.cm && ex.cm.ups.length) progHtml += `<span class="st-prog up">👏 進步科目：${ex.cm.ups.join("、")}</span>`;
       const radar = (opt.band && ex.subjList.length>=3) ? `<div style="text-align:center;">${radarSvg(ex.subjList, ex.cur, ex.prevVals, 260)}<div style="font-size:16px;color:#555;">━ 這次　<span style="color:#9aa5a0;">┅ 上次段考</span></div></div>` : "";
@@ -3599,7 +3610,7 @@ function generateRankSlips(){
         const pg = calcProgressInfo(r.stuKey, examsCache, schoolRankData, ex.date||start, ex.date||end);
         if (pg && pg.hasPrior){
           if (pg.text) body += `<span class="st-prog ${pg.kind}">${pg.text}</span> `;
-          if (pg.record) body += `<span class="st-prog up">🏆 創個人新高</span> `;
+          if (pg.record) body += `<span class="st-prog up rec">🏆 創個人最高校排</span> `;
           if (pg.stable) body += `<span class="st-prog" style="background:#eef2f0;color:#2f5d50;">➡️ 與過去相比持平，繼續保持 💪</span>`;
         }
       }
