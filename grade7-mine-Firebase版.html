@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>七年級校排看板（公子）</title>
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--ink:#222;--mut:#777;--line:#e3ded2;--pri:#2f5d50;--up:#d32f2f;--dn:#2e7d32;--warn:#e8890c;--gold:#b98b2c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+button,select,input,textarea{font:inherit}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border-bottom:1px solid var(--line);padding:10px 16px;position:sticky;top:0;z-index:5}
+.top h1{font-size:20px;margin:0;flex:1;min-width:160px}
+.top small{color:var(--mut)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px 0}
+.tab{border:0;background:#e9e4d6;border-radius:10px 10px 0 0;padding:8px 14px;cursor:pointer;font-weight:700}
+.tab.on{background:var(--card);color:var(--pri)}
+.main{background:var(--card);margin:0 16px 24px;border-radius:0 12px 12px 12px;padding:16px;min-height:300px;border:1px solid var(--line)}
+.btn{border:0;background:var(--pri);color:#fff;border-radius:10px;padding:8px 16px;cursor:pointer;font-weight:700}
+.btn.gray{background:#e4e0d4;color:#333}.btn.red{background:#c0392b}.btn.sm{padding:4px 10px;font-size:14px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+select,input[type=text],input[type=date],input[type=number]{border:1px solid #cfc9ba;border-radius:8px;padding:6px 10px;background:#fff}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid var(--line);padding:5px 8px;text-align:center;white-space:nowrap}
+th{background:#f1ede1;position:sticky;top:0;z-index:1}
+table.sortable th{cursor:pointer}
+td.l,th.l{text-align:left}
+tr.me td{background:#fff6d6;font-weight:700}
+tr.grade td{background:#e8f1ee;font-weight:800}
+.up{color:var(--up);font-weight:800}.dn{color:var(--dn);font-weight:800}.fl{color:var(--mut);font-weight:700}
+.rk{font-size:12px;color:var(--mut);margin-left:3px}
+.note{color:var(--mut);font-size:14px}
+.box{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0;background:#fcfbf7}
+.warn{color:var(--warn);font-weight:700}.err{color:#c0392b;font-weight:700}.ok{color:var(--dn);font-weight:700}
+.login{max-width:440px;margin:12vh auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;text-align:center}
+.scroll{overflow:auto;max-height:72vh}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+h2{font-size:18px;margin:18px 0 8px}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid currentColor}
+.cv{height:280px;margin:8px 0}
+.phdr{display:none}
+.demo{background:#fff3cd;border-bottom:1px solid #e9d28a;padding:6px 16px;font-size:14px}
+ol.bd{margin:4px 0;padding-left:22px;line-height:1.9}
+ol.bd li{white-space:nowrap}
+@media print{
+  .top,.tabs,.noprint,.demo{display:none!important}
+  body{background:#fff}.main{border:0;margin:0;padding:0}
+  .phdr{display:block;font-size:18px;font-weight:800;margin-bottom:8px}
+  .scroll{max-height:none;overflow:visible}th{position:static}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* ================= 設定（部署前請改這兩行，說明見 SETUP-mine.md） ================= */
+const FB_CONFIG={ apiKey:"AIzaSyDCauEZKrHAQS-Hf5J4MCf5g7jhzjbu8QA", authDomain:"ffjh-115-118-grade.firebaseapp.com", databaseURL:"https://ffjh-115-118-grade-default-rtdb.asia-southeast1.firebasedatabase.app", projectId:"ffjh-115-118-grade", storageBucket:"ffjh-115-118-grade.firebasestorage.app", messagingSenderId:"6674249021", appId:"1:6674249021:web:a6f64326714f5952140154" };
+const ADMIN_EMAIL='wang123@gmail.com,wang123@ffjh.tyc.edu.tw';      // 管理員 Google 信箱（可用逗號放多個，要和 Firebase 規則一致）
+/* ============================================================================ */
+const VER='v1.0 · 12-04 (Firebase)';
+const ALLK=['國','英','數','自','地','歷','公','社'];
+const SN={國:'國文',英:'英文',數:'數學',自:'自然',地:'地理',歷:'歷史',公:'公民',社:'社會',T:'總分'};
+const DEMO=!FB_CONFIG;
+const EPS=1e-9;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad2=n=>String(n).padStart(2,'0');
+const isNum=v=>typeof v==='number'&&isFinite(v);
+const r2=n=>Math.round(n*100)/100;
+const r1=n=>Math.round(n*10)/10;
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const fmt=n=>n==null||isNaN(n)?'—':String(r1(n));
+
+/* ================= 純計算（可獨立測試） ================= */
+function pctInc(asc,p){const n=asc.length;if(!n)return null;const i=(n-1)*p,lo=Math.floor(i),hi=Math.ceil(i);return asc[lo]+(asc[hi]-asc[lo])*(i-lo)}
+function rankIn(desc,v){let c=0;for(const x of desc){if(x>v+EPS)c++;else break}return c+1}   // 同分並列、下一名跳號
+function fiveTh(arr){const a=arr.slice().sort((x,y)=>x-y);if(!a.length)return null;return {頂:pctInc(a,.88),前:pctInc(a,.75),均:pctInc(a,.5),後:pctInc(a,.25),底:pctInc(a,.12)}}
+function fiveLabel(v,th){if(!th)return '';return v>=th.頂-EPS?'頂標':v>=th.前-EPS?'前標':v>=th.均-EPS?'均標':v>=th.後-EPS?'後標':v>=th.底-EPS?'底標':'底標以下'}
+function compute(subj,sc,partial){
+  const list=[];
+  for(const ck in sc){const cls=ck.slice(1);for(const sk in sc[ck]){const v=sc[ck][sk],seat=+sk.slice(1);
+    const vals={};subj.forEach(k=>{if(isNum(v[k]))vals[k]=v[k]});
+    const have=Object.keys(vals).length;if(!have)continue;
+    const t=(have===subj.length||partial==='sum')?r2(subj.reduce((a,k)=>a+(vals[k]||0),0)):null;
+    list.push({sid:cls+pad2(seat),cls,seat,vals,t,complete:t!=null&&t>0});}}
+  const comp=list.filter(x=>x.complete);
+  const gs=comp.map(x=>x.t).sort((a,b)=>b-a),N=gs.length;
+  const byCls={};comp.forEach(x=>(byCls[x.cls]=byCls[x.cls]||[]).push(x));
+  for(const c in byCls){const cs=byCls[c].map(x=>x.t).sort((a,b)=>b-a);byCls[c].forEach(x=>{x.c=rankIn(cs,x.t)})}
+  comp.forEach(x=>{x.g=rankIn(gs,x.t);x.pr=Math.max(1,Math.ceil(x.g/N*100))});
+  const th={},desc={};
+  subj.forEach(k=>{const arr=list.map(x=>x.vals[k]).filter(isNum);th[k]=fiveTh(arr);desc[k]=arr.slice().sort((a,b)=>b-a)});
+  th.T=fiveTh(comp.map(x=>x.t));
+  list.forEach(x=>{x.sg={};x.lab={};subj.forEach(k=>{const v=x.vals[k];if(isNum(v)){x.sg[k]=rankIn(desc[k],v);x.lab[k]=fiveLabel(v,th[k])}});x.lab.T=x.complete?fiveLabel(x.t,th.T):''});
+  const map={};list.forEach(x=>{map[x.sid]=x});
+  // 班級統計
+  const clsStat={},clsList=[...new Set(list.map(x=>x.cls))].sort();
+  clsList.forEach(c=>{
+    const mem=list.filter(x=>x.cls===c),cm=comp.filter(x=>x.cls===c);const o={n:mem.length,nc:cm.length,avg:{},q:{}};
+    subj.forEach(k=>{const a=mem.map(x=>x.vals[k]).filter(isNum);if(a.length){o.avg[k]=mean(a);o.q[k]=pctInc(a.slice().sort((x,y)=>x-y),.75)}});
+    if(cm.length){o.avg.T=mean(cm.map(x=>x.t));o.q.T=pctInc(cm.map(x=>x.t).sort((x,y)=>x-y),.75);o.meanG=mean(cm.map(x=>x.g));o.top20=cm.filter(x=>x.g/N<=0.2+EPS).length;o.top50=cm.filter(x=>x.g/N<=0.5+EPS).length}
+    clsStat[c]=o});
+  [...subj,'T'].forEach(k=>{['avg','q'].forEach(f=>{
+    const arr=clsList.map(c=>clsStat[c][f][k]).filter(isNum).sort((a,b)=>b-a);
+    clsList.forEach(c=>{const v=clsStat[c][f][k];if(isNum(v)){(clsStat[c]['rk'+f]=clsStat[c]['rk'+f]||{})[k]=rankIn(arr,v)}})})});
+  const gAvg={};[...subj].forEach(k=>{const a=list.map(x=>x.vals[k]).filter(isNum);if(a.length)gAvg[k]=mean(a)});if(comp.length)gAvg.T=mean(comp.map(x=>x.t));
+  return {subj,N,nAll:list.length,list,map,th,cls:clsStat,clsList,gAvg};
+}
+function sortedExams(ex){return ex.slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.ord||0)-(b.ord||0))}
+function priorExams(SE,idx,mode){const cur=SE[idx];return SE.slice(0,idx).filter(e=>mode==='all'||e.type===cur.type)}
+function rk(r,key){return key==='T'?r.g:r.sg[key]}
+function tierOf(p,avg,cur){
+  if(avg<=10&&cur<=10)return {lv:0,top:true};
+  const t1=avg>=250?6:10,a=Math.abs(p),m=a>=30?3:a>=20?2:a>=t1?1:0;
+  return {lv:p>=0?m:-m,top:false};
+}
+const TIER={3:'大幅進步',2:'明顯進步',1:'進步',0:'持平',[-1]:'退步',[-2]:'明顯退步',[-3]:'大幅退步'};
+/* 校排進退：本次 vs 前 3 次平均（不足 3 次取之前全部）；同一個「比較範圍」內的考試才互比 */
+function progress(SE,C,idx,sid,key,mode){
+  const cur=C[SE[idx].id]&&C[SE[idx].id].map[sid];if(!cur)return null;
+  const cr=rk(cur,key);if(cr==null)return null;
+  const pr=priorExams(SE,idx,mode).map(e=>{const r=C[e.id]&&C[e.id].map[sid];return r?rk(r,key):null}).filter(v=>v!=null);
+  if(!pr.length)return null;
+  const last3=pr.slice(-3),avg=mean(last3),p=(avg-cr)/avg*100,t=tierOf(p,avg,cr);
+  return {cur:cr,avg,n:last3.length,p,prev:pr[pr.length-1],dn:pr[pr.length-1]-cr,lv:t.lv,top:t.top,best:cr<Math.min(...pr)};
+}
+
+/* ================= Excel 解析 ================= */
+function toNum(v){if(v==null||v==='')return null;const n=typeof v==='number'?v:parseFloat(String(v).trim());return isFinite(n)?n:null}
+function headerKey(x){
+  if(/排名|名次|標|平均|PR|總|級分|等第|五/.test(x))return null;
+  if(/^國/.test(x))return '國';if(/^英/.test(x))return '英';if(/^數/.test(x))return '數';
+  if(/^(自然|生物|理化|物理|化學|地科|地球)/.test(x))return '自';
+  if(/^歷/.test(x))return '歷';if(/^(地理|地)$/.test(x))return '地';if(/^公/.test(x))return '公';if(/^社/.test(x))return '社';
+  return null;
+}
+function parseSheetRows(rows){
+  let h=-1;for(let i=0;i<Math.min(rows.length,8);i++){if((rows[i]||[]).some(c=>/座號/.test(String(c||''))))  {h=i;break}}
+  if(h<0)return null;
+  const col={seat:-1,name:-1,ref:-1,s:{}};
+  rows[h].forEach((c,i)=>{const x=String(c||'').trim();if(!x)return;
+    if(/座號/.test(x)){if(col.seat<0)col.seat=i}else if(/姓名/.test(x))col.name=i;
+    else if(/校排|全校/.test(x)&&!/PR/.test(x)){if(col.ref<0)col.ref=i}
+    else{const k=headerKey(x);if(k&&col.s[k]==null)col.s[k]=i}});
+  const out=[];
+  for(let i=h+1;i<rows.length;i++){const r=rows[i]||[];const seat=toNum(r[col.seat]);if(!isNum(seat)||seat<1||seat>99||seat!==Math.floor(seat))continue;
+    const vals={};Object.keys(col.s).forEach(k=>{const v=toNum(r[col.s[k]]);if(v!=null)vals[k]=v});
+    const name=col.name>=0?String(r[col.name]||'').trim():'';
+    if(!Object.keys(vals).length&&!name)continue;
+    out.push({seat,name,vals,ref:col.ref>=0?toNum(r[col.ref]):null});}
+  return {rows:out,keys:Object.keys(col.s)};
+}
+function parseWorkbook(XL,wb){
+  const res={classes:{},warn:[],err:[],keys:[]};
+  wb.SheetNames.forEach(name=>{
+    const nm=name.trim();if(!/^\d{3}$/.test(nm))return;
+    const rows=XL.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:null});
+    const p=parseSheetRows(rows);if(!p||!p.rows.length)return;
+    const seen={},keep=[];p.rows.forEach(r=>{if(seen[r.seat]){res.warn.push(`${nm} 班座號 ${r.seat} 重複，採用第一筆`);return}seen[r.seat]=1;keep.push(r)});
+    res.classes[nm]=keep;p.keys.forEach(k=>{if(!res.keys.includes(k))res.keys.push(k)});
+  });
+  // 只保留「真的有分數」的科目
+  res.keys=ALLK.filter(k=>res.keys.includes(k)&&Object.values(res.classes).some(rs=>rs.some(r=>isNum(r.vals[k]))));
+  if(!Object.keys(res.classes).length)res.err.push('找不到班級分頁：分頁名稱要是三位數班級（如 701），第一列要有「座號」和科目名稱');
+  return res;
+}
+function classesToScores(res){const o={};for(const c in res.classes){const m={};res.classes[c].forEach(r=>{const v={};res.keys.forEach(k=>{if(isNum(r.vals[k]))v[k]=r.vals[k]});if(Object.keys(v).length)m['s'+r.seat]=v});if(Object.keys(m).length)o['c'+c]=m}return o}
+
+/* ================= 資料層 ================= */
+let db=null,DBX={},AUTH={};
+function makeFake(){
+  const T={};
+  const go=(p,mk)=>{let o=T;const ks=p.split('/').filter(Boolean);for(let i=0;i<ks.length;i++){const k=ks[i];if(i===ks.length-1)return {o,k};if(o[k]==null||typeof o[k]!=='object'){if(!mk)return undefined;o[k]={}}o=o[k]}return {o:{root:T},k:'root'}};
+  const get=p=>{const x=go(p,false);if(!x)return null;const v=x.o[x.k];return v===undefined?null:JSON.parse(JSON.stringify(v))};
+  const set=(p,v)=>{const x=go(p,true);if(v==null)delete x.o[x.k];else x.o[x.k]=JSON.parse(JSON.stringify(v))};
+  return {T,ref:p=>({once:async()=>{const v=get(p);return {val:()=>v,exists:()=>v!=null}},set:async v=>set(p,v),remove:async()=>set(p,null)})};
+}
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('載入失敗 '+src));document.head.appendChild(s)})}
+async function initBackend(){
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js').catch(()=>{});
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js').catch(()=>{});
+  if(DEMO){
+    db=makeFake();window.__db=db;let cb=()=>{};
+    AUTH={onUser:f=>{cb=f;f(null)},signIn:()=>cb({email:'demo',name:'示範模式'}),signOut:()=>cb(null)};
+  }else{
+    const b='https://www.gstatic.com/firebasejs/9.23.0/';
+    await loadScript(b+'firebase-app-compat.js');await loadScript(b+'firebase-auth-compat.js');await loadScript(b+'firebase-database-compat.js');
+    firebase.initializeApp(FB_CONFIG);db=firebase.database();
+    AUTH={onUser:f=>firebase.auth().onAuthStateChanged(u=>f(u&&u.email?{email:u.email,name:u.displayName||u.email}:null)),
+      signIn:()=>firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>{
+        if(/popup/.test(e.code||''))firebase.auth().signInWithRedirect(new firebase.auth.GoogleAuthProvider());else alert('登入失敗：'+e.message)}),
+      signOut:()=>firebase.auth().signOut()};
+  }
+  DBX={get:async p=>(await db.ref(p).once('value')).val(),set:(p,v)=>db.ref(p).set(v),del:p=>db.ref(p).remove()};
+}
+
+/* ================= 狀態 ================= */
+const S={user:null,ok:false,exams:[],sc:{},names:{},set:{myClass:'703',mode:'same',partial:'skip'},C:{},SE:[],tab:'over',eid:null,key:'T',charts:{},imp:null,msg:'',stu:null,cmpCls:''};
+const myC=()=>S.set.myClass||'703';
+async function loadAll(){
+  const ex=await DBX.get('exams')||{};
+  S.exams=Object.keys(ex).map(id=>({id,...ex[id]}));
+  S.sc=await DBX.get('scores')||{};
+  S.names=await DBX.get('names')||{};
+  S.set={myClass:'703',mode:'same',partial:'skip',...(await DBX.get('settings')||{})};
+  recompute();
+}
+function recompute(){
+  S.SE=sortedExams(S.exams);S.C={};
+  S.SE.forEach(e=>{S.C[e.id]=compute(e.subj||['國','英','數','自','地','歷','公'],S.sc[e.id]||{},S.set.partial)});
+  if(!S.SE.find(e=>e.id===S.eid))S.eid=S.SE.length?S.SE[S.SE.length-1].id:null;
+}
+const exIdx=id=>S.SE.findIndex(e=>e.id===id);
+function nameOf(sid){const c=sid.slice(0,3),n=S.names['c'+c];return n&&n['s'+(+sid.slice(3))]||''}
+function who(sid){const nm=nameOf(sid);return nm?`${esc(nm)}<span class="rk">${sid}</span>`:sid}
+function chg(p,suffix){if(p==null)return '<span class="fl">—</span>';const a=r1(Math.abs(p));if(a<0.05)return '<span class="fl">持平</span>';return p>0?`<span class="up">▲${a}${suffix||''}</span>`:`<span class="dn">▼${a}${suffix||''}</span>`}
+function chgN(n){if(n==null)return '<span class="fl">—</span>';return n>0?`<span class="up">▲${n}</span>`:n<0?`<span class="dn">▼${-n}</span>`:'<span class="fl">持平</span>'}
+function tierChip(lv,top){if(top)return '<span class="chip" style="color:var(--gold)">維持頂尖</span>';if(!lv)return '';const c=lv>0?'var(--up)':'var(--dn)';return `<span class="chip" style="color:${c}">${TIER[lv]}</span>`}
+function pctTxt(g,N){return g&&N?'前'+Math.max(1,Math.ceil(g/N*100))+'%':'—'}
+function spark(vals,N){const pts=vals.map((v,i)=>({i,v})).filter(p=>p.v!=null);if(pts.length<2)return '—';const W=90,H=24,n=vals.length;const X=i=>n>1?3+i*(W-6)/(n-1):W/2,Y=v=>3+(v-1)/Math.max(1,N-1)*(H-6);
+  const last=pts[pts.length-1],prev=pts[pts.length-2],col=last.v<prev.v?'#d32f2f':last.v>prev.v?'#2e7d32':'#6b7a73';
+  return `<svg width="${W}" height="${H}"><polyline points="${pts.map(p=>X(p.i).toFixed(1)+','+Y(p.v).toFixed(1)).join(' ')}" fill="none" stroke="#9fb3aa" stroke-width="1.5"/><circle cx="${X(last.i).toFixed(1)}" cy="${Y(last.v).toFixed(1)}" r="3" fill="${col}"/></svg>`}
+function killCharts(){Object.values(S.charts).forEach(c=>{try{c.destroy()}catch(e){}});S.charts={}}
+function sortable(root){root.querySelectorAll('table.sortable').forEach(t=>{
+  t.querySelectorAll('th').forEach((th,ci)=>{th.onclick=()=>{const dir=th._d=-(th._d||-1);const tb=t.tBodies[0];const rows=[...tb.rows].filter(r=>!r.classList.contains('grade'));
+    const val=r=>{const c=r.cells[ci];if(!c)return 0;const v=c.getAttribute('data-v');if(v!=null&&v!=='')return +v;const x=parseFloat(c.textContent);return isNaN(x)?c.textContent:x};
+    rows.sort((a,b)=>{const x=val(a),y=val(b);return (x>y?1:x<y?-1:0)*dir});rows.forEach(r=>tb.appendChild(r))}})})}
+
+/* ================= 畫面 ================= */
+const TABS=[['over','📊 全年級總覽'],['prog','🏆 校排進步榜'],['cmp','🏫 各班比較'],['mine','⭐ 我的班'],['stu','🔍 個別查詢'],['data','⚙ 資料']];
+function shell(inner){
+  return `${DEMO?'<div class="demo">⚠ 示範模式：尚未設定 Firebase，資料只存在這個分頁、關掉就消失。</div>':''}
+  <div class="top"><h1>七年級校排看板 <small>${VER}</small></h1><span class="note">${esc(S.user.name||'')}</span><button class="btn gray sm" onclick="AUTH.signOut()">登出</button></div>
+  <div class="tabs">${TABS.map(([k,t])=>`<button class="tab ${S.tab===k?'on':''}" data-tab="${k}" onclick="go('${k}')">${t}</button>`).join('')}</div>
+  <div class="main" id="main">${inner}</div>`}
+function go(t){S.tab=t;render()}
+function render(){
+  killCharts();
+  const app=$('#app');
+  if(!S.user){app.innerHTML=`<div class="login"><h1>七年級校排看板</h1><p class="note">只有管理員本人能進入。成績資料存在你自己的 Firebase，不放在網頁檔裡。</p><button class="btn" id="loginBtn" onclick="AUTH.signIn()">${DEMO?'進入示範模式':'用 Google 登入'}</button></div>`;return}
+  if(!S.ok){app.innerHTML=`<div class="login"><h1>尚未授權</h1><p>${esc(S.user.email)} 不是管理員帳號。</p><button class="btn gray" onclick="AUTH.signOut()">登出</button></div>`;return}
+  const V={over:vOver,prog:vProg,cmp:vCmp,mine:vMine,stu:vStu,data:vData}[S.tab];
+  app.innerHTML=shell(V());
+  sortable($('#main'));
+  if(S.after){const f=S.after;S.after=null;f()}
+}
+function examSel(id,extra){return `<label>考試：<select id="${id}" onchange="${extra}">${S.SE.map(e=>`<option value="${e.id}" ${e.id===S.eid?'selected':''}>${esc(e.name)}（${esc(e.type)}）</option>`).join('')}</select></label>`}
+function setEid(v){S.eid=v;render()}
+function modeSel(){return `<label>比較範圍：<select onchange="S.set.mode=this.value;DBX.set('settings',S.set);render()"><option value="same" ${S.set.mode!=='all'?'selected':''}>只比同類型（段考比段考）</option><option value="all" ${S.set.mode==='all'?'selected':''}>全部考試</option></select></label>`}
+function noData(){return `<div class="box">還沒有成績資料。請到「⚙ 資料」新增一次考試，再匯入同事整理的 Excel。</div>`}
+const NOTE_PROG='校排進退＝（前3次校排平均 − 本次校排）÷ 前3次校排平均；不足 3 次，取之前全部平均。<span class="up">紅色▲＝進步</span>、<span class="dn">綠色▼＝退步</span>。名數＝上一次校排 − 本次校排。';
+
+/* ---- 1 全年級總覽 ---- */
+function vOver(){
+  if(!S.eid)return noData();
+  const e=S.SE[exIdx(S.eid)],c=S.C[e.id],idx=exIdx(e.id),pe=priorExams(S.SE,idx,S.set.mode).slice(-1)[0],pc=pe&&S.C[pe.id];
+  const subj=c.subj;let h=`<div class="row">${examSel('es','setEid(this.value)')}${modeSel()}<span class="note">全年級有校排人數 <b>${c.N}</b> 人（七科齊全才排名）${c.nAll>c.N?`，另有 ${c.nAll-c.N} 人缺科、未列入排名`:''}</span></div>`;
+  h+=`<div class="scroll"><table class="sortable"><thead><tr><th class="l">班級</th><th>人數</th><th>總平均<span class="rk">班排名</span></th>${subj.map(k=>`<th>${SN[k]}平均<span class="rk">班排名</span></th>`).join('')}<th>前20%人數</th><th>平均校排</th><th>平均校排較上次</th><th>總平均較上次</th></tr></thead><tbody>`;
+  h+=`<tr class="grade"><td class="l">全年級</td><td>${c.N}</td><td>${fmt(c.gAvg.T)}</td>${subj.map(k=>`<td>${fmt(c.gAvg[k])}</td>`).join('')}<td>${Math.round(c.N*0.2)}</td><td>${fmt((c.N+1)/2)}</td><td>—</td><td>—</td></tr>`;
+  c.clsList.forEach(cl=>{const s=c.cls[cl],ps=pc&&pc.cls[cl];
+    const dAvg=s.meanG!=null&&ps&&ps.meanG!=null?ps.meanG-s.meanG:null,dT=s.avg.T!=null&&ps&&ps.avg.T!=null?s.avg.T-ps.avg.T:null;
+    h+=`<tr class="${cl===myC()?'me':''}"><td class="l" data-v="${cl}">${cl}</td><td>${s.n}</td><td data-v="${s.avg.T??''}">${fmt(s.avg.T)}<span class="rk">(${s.rkavg&&s.rkavg.T||'—'})</span></td>${subj.map(k=>`<td data-v="${s.avg[k]??''}">${fmt(s.avg[k])}<span class="rk">(${s.rkavg&&s.rkavg[k]||'—'})</span></td>`).join('')}<td>${s.top20??'—'}</td><td data-v="${s.meanG??''}">${fmt(s.meanG)}</td><td data-v="${dAvg??''}">${dAvg==null?'—':chg(dAvg/Math.max(1,ps.meanG)*100,'%')}<span class="rk">${dAvg==null?'':(dAvg>0?'+':'')+r1(dAvg)+'名'}</span></td><td data-v="${dT??''}">${dT==null?'—':chg(dT)}</td></tr>`});
+  h+=`</tbody></table></div><div class="note">平均校排越小越前面；「平均校排較上次」＝全班平均名次前進(紅▲)或後退(綠▼)。點欄位標題可排序。我的班（${myC()}）以黃底標示。</div>`;
+  h+=`<h2>全年級各科五標（以全年級計算）</h2><table><thead><tr><th class="l">科目</th><th>頂標(88%)</th><th>前標(75%)</th><th>均標(50%)</th><th>後標(25%)</th><th>底標(12%)</th></tr></thead><tbody>`;
+  [...subj,'T'].forEach(k=>{const t=c.th[k];if(t)h+=`<tr><td class="l">${SN[k]}</td>${['頂','前','均','後','底'].map(x=>`<td>${fmt(t[x])}</td>`).join('')}</tr>`});
+  return h+`</tbody></table><div class="note">五標＝全年級成績的第 88／75／50／25／12 百分位數（同同事表格的算法，但範圍是全年級，不是班內）。</div>`;
+}
+
+/* ---- 2 校排進步榜 ---- */
+function progAll(eid,key,cls){
+  const idx=exIdx(eid),c=S.C[eid],out=[];
+  c.list.forEach(x=>{if(cls&&x.cls!==cls)return;const p=progress(S.SE,S.C,idx,x.sid,key,S.set.mode);if(p)out.push({sid:x.sid,cls:x.cls,...p})});
+  return out;
+}
+function vProg(){
+  if(!S.eid)return noData();
+  const idx=exIdx(S.eid),c=S.C[S.eid];
+  if(S.key!=='T'&&!c.subj.includes(S.key))S.key='T';
+  let h=`<div class="row">${examSel('es','setEid(this.value)')}${modeSel()}<label>項目：<select onchange="S.key=this.value;render()">${['T',...c.subj].map(k=>`<option value="${k}" ${S.key===k?'selected':''}>${k==='T'?'總分校排':SN[k]+'校排'}</option>`).join('')}</select></label><label>班級：<select onchange="S.cmpCls=this.value;render()"><option value="">全年級</option>${c.clsList.map(x=>`<option ${S.cmpCls===x?'selected':''}>${x}</option>`).join('')}</select></label></div>`;
+  const rows=progAll(S.eid,S.key,S.cmpCls);
+  if(!rows.length)return h+`<div class="box">這次考試之前沒有可比較的紀錄（至少要有 2 次考試，且同一個比較範圍內）。</div>`;
+  h+=`<div class="note">${NOTE_PROG}</div>`;
+  const tc={};rows.forEach(r=>{const k=r.top?'top':r.lv;tc[k]=(tc[k]||0)+1});
+  h+=`<div class="row" style="margin-top:10px">${[3,2,1,0,-1,-2,-3].map(l=>`<span class="box" style="margin:0;padding:4px 12px">${l===0?'持平／微幅':TIER[l]}：<b>${(tc[l]||0)+(l===0?(tc.top||0):0)}</b> 人</span>`).join('')}</div>`;
+  const row=(r,a)=>`<li>${who(r.sid)}　${a}　<span class="note">${Math.round(r.avg)}→${r.cur}</span> ${tierChip(r.lv,r.top)}</li>`;
+  const up=rows.filter(r=>r.p>0&&!r.top).sort((a,b)=>b.p-a.p).slice(0,20),dn=rows.filter(r=>r.p<0&&!r.top).sort((a,b)=>a.p-b.p).slice(0,20);
+  const nu=rows.filter(r=>r.dn>0).sort((a,b)=>b.dn-a.dn).slice(0,15),nd=rows.filter(r=>r.dn<0).sort((a,b)=>a.dn-b.dn).slice(0,15);
+  h+=`<div class="grid2"><div><h2>📈 進步榜（幅度，較前3次均）</h2><ol class="bd">${up.map(r=>row(r,chg(r.p,'%'))).join('')||'<li>沒有進步的同學</li>'}</ol></div><div><h2>📉 退步榜（幅度）</h2><ol class="bd">${dn.map(r=>row(r,chg(r.p,'%'))).join('')||'<li>沒有退步的同學</li>'}</ol></div>
+  <div><h2>📈 進步榜（名數，較上次）</h2><ol class="bd">${nu.map(r=>`<li>${who(r.sid)}　${chgN(r.dn)}名　<span class="note">${r.prev}→${r.cur}</span></li>`).join('')||'<li>—</li>'}</ol></div><div><h2>📉 退步榜（名數）</h2><ol class="bd">${nd.map(r=>`<li>${who(r.sid)}　${chgN(r.dn)}名　<span class="note">${r.prev}→${r.cur}</span></li>`).join('')||'<li>—</li>'}</ol></div></div>`;
+  const best=rows.filter(r=>r.best).sort((a,b)=>a.cur-b.cur);
+  h+=`<h2>🏅 創個人新高（${best.length} 人）</h2><div class="note">${best.slice(0,60).map(r=>`${nameOf(r.sid)||r.sid}（${r.cur}）`).join('、')||'—'}${best.length>60?' …':''}</div>`;
+  // 百分位流向
+  const pe=priorExams(S.SE,idx,S.set.mode).slice(-1)[0];
+  if(pe&&S.key==='T'){
+    const B=[['前10%',10],['10-25%',25],['25-50%',50],['50-75%',75],['75-100%',100]],bi=pr=>B.findIndex(b=>pr<=b[1]);
+    const M=B.map(()=>B.map(()=>0)),pc=S.C[pe.id];let tot=0;
+    c.list.forEach(x=>{if(!x.complete||(S.cmpCls&&x.cls!==S.cmpCls))return;const p=pc.map[x.sid];if(p&&p.complete){M[bi(p.pr)][bi(x.pr)]++;tot++}});
+    h+=`<h2>🔀 百分位流向（${esc(pe.name)} → ${esc(S.SE[idx].name)}，${tot} 人）</h2><table><thead><tr><th class="l">上次＼本次</th>${B.map(b=>`<th>${b[0]}</th>`).join('')}</tr></thead><tbody>${B.map((b,i)=>`<tr><td class="l"><b>${b[0]}</b></td>${M[i].map((n,j)=>`<td style="${j<i?'background:#fde8e8':j>i?'background:#e5f3e8':''}">${n}</td>`).join('')}</tr>`).join('')}</tbody></table><div class="note">粉紅＝往前進到更高百分位帶（進步）、淡綠＝往後退（退步），白底＝同一帶。</div>`;
+  }
+  return h;
+}
+
+/* ---- 3 各班比較 ---- */
+function vCmp(){
+  if(!S.eid)return noData();
+  const idx=exIdx(S.eid),c=S.C[S.eid];
+  let h=`<div class="row">${examSel('es','setEid(this.value)')}${modeSel()}</div><div class="note">${NOTE_PROG}</div>`;
+  const rows=progAll(S.eid,'T','');
+  if(!rows.length)return h+`<div class="box">這次考試之前沒有可比較的紀錄。</div>`;
+  const pe=priorExams(S.SE,idx,S.set.mode).slice(-1)[0],pc=pe&&S.C[pe.id];
+  h+=`<div class="scroll"><table class="sortable"><thead><tr><th class="l">班級</th><th>可比人數</th><th>平均校排</th><th>班級進退<br><small>(前3次均→本次)</small></th><th>進步人數</th><th>進步比例</th><th>進步≥10%</th><th>退步≥10%</th><th>前20%人數</th><th>前20%較上次</th></tr></thead><tbody>`;
+  c.clsList.forEach(cl=>{const rs=rows.filter(r=>r.cls===cl);if(!rs.length)return;const a=mean(rs.map(r=>r.avg)),b=mean(rs.map(r=>r.cur)),p=(a-b)/a*100;
+    const up=rs.filter(r=>r.p>0).length,u10=rs.filter(r=>r.p>=10).length,d10=rs.filter(r=>r.p<=-10).length,t20=c.cls[cl].top20,p20=pc&&pc.cls[cl]?pc.cls[cl].top20:null;
+    h+=`<tr class="${cl===myC()?'me':''}"><td class="l" data-v="${cl}">${cl}</td><td>${rs.length}</td><td data-v="${b}">${fmt(b)}</td><td data-v="${p}">${chg(p,'%')}<span class="rk">${Math.round(a)}→${Math.round(b)}</span></td><td>${up}</td><td data-v="${up/rs.length}">${Math.round(up/rs.length*100)}%</td><td data-v="${u10}"><span class="up">${u10}</span></td><td data-v="${d10}"><span class="dn">${d10}</span></td><td>${t20??'—'}</td><td>${p20==null||t20==null?'—':chgN(t20-p20)}</td></tr>`});
+  h+=`</tbody></table></div><h2>各班平均校排走勢</h2><div class="note">越上面越前面。粗線＝我的班。</div><div class="cv" style="height:340px"><canvas id="cvCls"></canvas></div>`;
+  S.after=()=>{if(!window.Chart)return;const all=[...new Set(S.SE.flatMap(e=>S.C[e.id].clsList))].sort();const pal=['#8fa9a0','#c9a45c','#7d8fb8','#b98b9b','#9ab87d','#b8a07d','#7db8b3','#a07db8'];
+    S.charts.c=new Chart($('#cvCls'),{type:'line',data:{labels:S.SE.map(e=>e.name),datasets:all.map((cl,i)=>({label:cl,data:S.SE.map(e=>{const s=S.C[e.id].cls[cl];return s&&s.meanG!=null?r1(s.meanG):null}),borderColor:cl===myC()?'#d32f2f':pal[i%pal.length],backgroundColor:cl===myC()?'#d32f2f':pal[i%pal.length],borderWidth:cl===myC()?4:1.5,pointRadius:cl===myC()?4:2,tension:.2}))},options:{maintainAspectRatio:false,scales:{y:{reverse:true,title:{display:true,text:'平均校排'}}},plugins:{legend:{position:'right',labels:{boxWidth:12}}}}})};
+  return h;
+}
+
+/* ---- 4 我的班 ---- */
+function vMine(){
+  if(!S.eid)return noData();
+  const mc=myC(),idx=exIdx(S.eid),c=S.C[S.eid];
+  const mem=c.list.filter(x=>x.cls===mc).sort((a,b)=>(a.g??1e9)-(b.g??1e9)||a.seat-b.seat);
+  let h=`<div class="phdr">${mc} 班校排進退｜${esc(S.SE[idx].name)}｜導師自用，勿發給學生</div><div class="row noprint">${examSel('es','setEid(this.value)')}${modeSel()}<button class="btn gray sm" onclick="window.print()">🖨 列印</button><button class="btn sm" onclick="exportMine()">⬇ 匯出 Excel（可匯入 703 看板的校排名）</button></div>`;
+  if(!mem.length)return h+`<div class="box">這次考試沒有 ${mc} 班的資料。</div>`;
+  h+=`<div class="note">${NOTE_PROG}　全年級 ${c.N} 人。</div>`;
+  const hist=S.SE.slice(0,idx+1).filter(e=>S.set.mode==='all'||e.type===S.SE[idx].type).slice(-6);
+  const pg={};mem.forEach(x=>{pg[x.sid]=progress(S.SE,S.C,idx,x.sid,'T',S.set.mode)});
+  const withP=mem.filter(x=>pg[x.sid]);
+  if(withP.length){const U=withP.filter(x=>pg[x.sid].p>0&&!pg[x.sid].top).sort((a,b)=>pg[b.sid].p-pg[a.sid].p).slice(0,5),D=withP.filter(x=>pg[x.sid].p<0&&!pg[x.sid].top).sort((a,b)=>pg[a.sid].p-pg[b.sid].p).slice(0,5);
+    const li=x=>`<li>${who(x.sid)}　${chg(pg[x.sid].p,'%')}　<span class="note">${Math.round(pg[x.sid].avg)}→${pg[x.sid].cur}</span></li>`;
+    h+=`<div class="grid2"><div><h2>📈 本班校排進步榜</h2><ol class="bd">${U.map(li).join('')||'<li>—</li>'}</ol></div><div><h2>📉 本班校排退步榜（建議私下關心）</h2><ol class="bd">${D.map(li).join('')||'<li>—</li>'}</ol></div></div>`}
+  h+=`<h2>全班校排進退明細</h2><div class="scroll"><table class="sortable"><thead><tr><th>座號</th><th>姓名</th>${hist.map(e=>`<th>${esc(e.name)}<br><small>校排</small></th>`).join('')}<th>校排進退<br><small>較前3次均</small></th><th>名數<br><small>較上次</small></th><th>全年級<br>百分位</th><th>校排最佳</th><th>走勢</th>${c.subj.map(k=>`<th>${SN[k]}<br><small>校排</small></th>`).join('')}</tr></thead><tbody>`;
+  mem.forEach(x=>{const p=pg[x.sid],hs=hist.map(e=>{const r=S.C[e.id].map[x.sid];return r&&r.g!=null?r.g:null});const all=S.SE.map(e=>{const r=S.C[e.id].map[x.sid];return r&&r.g!=null?r.g:null}).filter(v=>v!=null);
+    h+=`<tr><td>${x.seat}</td><td style="font-weight:700">${esc(nameOf(x.sid))||'—'}</td>${hs.map(v=>`<td>${v??'—'}</td>`).join('')}<td data-v="${p?p.p:''}">${p?chg(p.p,'%')+' '+tierChip(p.lv,p.top):'—'}</td><td data-v="${p?p.dn:''}">${p?chgN(p.dn):'—'}</td><td data-v="${x.g??''}">${x.complete?pctTxt(x.g,c.N):'—'}</td><td>${all.length?Math.min(...all):'—'}</td><td>${spark(hs,c.N)}</td>${c.subj.map(k=>`<td>${x.sg[k]??'—'}</td>`).join('')}</tr>`});
+  h+=`</tbody></table></div><div class="note">各科校排＝該科在全年級的名次（同分並列）。缺科同學沒有總分校排。</div>`;
+  h+=`<h2>全班在全年級的位置</h2><table><thead><tr><th>考試</th><th>有校排人數</th><th>平均校排</th><th>中位數</th><th>最佳</th><th>最後</th><th>前20%</th><th>前50%</th><th>後50%</th></tr></thead><tbody>`;
+  const stats=S.SE.filter(e=>S.C[e.id].N>0).map(e=>{const cc=S.C[e.id],v=cc.list.filter(x=>x.cls===mc&&x.complete).map(x=>x.g).sort((a,b)=>a-b),n=v.length;return {e,n,N:cc.N,mean:n?mean(v):null,med:n?(n%2?v[(n-1)/2]:(v[n/2-1]+v[n/2])/2):null,best:v[0],worst:v[n-1],t20:v.filter(g=>g/cc.N<=0.2+EPS).length,t50:v.filter(g=>g/cc.N<=0.5+EPS).length}});
+  stats.forEach(s=>{h+=`<tr><td class="l">${esc(s.e.name)}</td><td>${s.n}</td><td>${s.n?fmt(s.mean):'—'}</td><td>${s.n?fmt(s.med):'—'}</td><td>${s.best??'—'}</td><td>${s.worst??'—'}</td><td>${s.n?s.t20:'—'}</td><td>${s.n?s.t50:'—'}</td><td>${s.n?s.n-s.t50:'—'}</td></tr>`});
+  h+=`</tbody></table><div class="cv noprint"><canvas id="cvMine"></canvas></div>`;
+  S.after=()=>{if(!window.Chart)return;S.charts.m=new Chart($('#cvMine'),{type:'line',data:{labels:stats.map(s=>s.e.name),datasets:[{label:'全班校排平均',data:stats.map(s=>s.mean==null?null:Math.round(s.mean)),borderColor:'#2f5d50',backgroundColor:'#2f5d50',tension:.2},{label:'校排中位數',data:stats.map(s=>s.med==null?null:Math.round(s.med)),borderColor:'#b98b2c',backgroundColor:'#b98b2c',borderDash:[5,4],tension:.2}]},options:{maintainAspectRatio:false,scales:{y:{reverse:true,title:{display:true,text:'校排（越上面越前面）'}}},plugins:{legend:{position:'bottom'}}}})};
+  return h;
+}
+function exportMine(){
+  const mc=myC(),e=S.SE[exIdx(S.eid)],c=S.C[e.id];
+  const rows=c.list.filter(x=>x.cls===mc).sort((a,b)=>a.seat-b.seat);
+  const aoa=[['座號','姓名',...c.subj.map(k=>SN[k]),'總分','校排名']];
+  rows.forEach(x=>aoa.push([x.seat,nameOf(x.sid),...c.subj.map(k=>x.vals[k]??''),x.t??'',x.g??'']));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),mc);XLSX.writeFile(wb,`${mc}_${e.name}_校排.xlsx`);
+}
+
+/* ---- 5 個別查詢 ---- */
+function vStu(){
+  if(!S.eid)return noData();
+  const cls=[...new Set(S.SE.flatMap(e=>S.C[e.id].clsList))].sort();
+  if(!S.stu)S.stu={c:myC(),n:1};
+  const seatsOf=cl=>[...new Set(S.SE.flatMap(e=>S.C[e.id].list.filter(x=>x.cls===cl).map(x=>x.seat)))].sort((a,b)=>a-b);
+  const seats=seatsOf(S.stu.c);if(!seats.includes(S.stu.n))S.stu.n=seats[0];
+  const sid=S.stu.c+pad2(S.stu.n);
+  let h=`<div class="row"><label>班級：<select onchange="S.stu={c:this.value,n:1};render()">${cls.map(c=>`<option ${c===S.stu.c?'selected':''}>${c}</option>`).join('')}</select></label><label>座號：<select onchange="S.stu.n=+this.value;render()">${seats.map(n=>`<option value="${n}" ${n===S.stu.n?'selected':''}>${n}${nameOf(S.stu.c+pad2(n))?'　'+esc(nameOf(S.stu.c+pad2(n))):''}</option>`).join('')}</select></label>${modeSel()}</div>`;
+  h+=`<div class="scroll"><table><thead><tr><th class="l">考試</th><th>總分</th><th>校排</th><th>百分位</th><th>班排</th><th>校排進退<br><small>較前3次均</small></th>${S.C[S.eid].subj.map(k=>`<th>${SN[k]}<br><small>分／校排／五標</small></th>`).join('')}</tr></thead><tbody>`;
+  S.SE.forEach((e,i)=>{const r=S.C[e.id].map[sid];if(!r)return;const p=progress(S.SE,S.C,i,sid,'T',S.set.mode);
+    h+=`<tr><td class="l">${esc(e.name)}</td><td>${r.t??'—'}</td><td><b>${r.g??'—'}</b></td><td>${r.complete?pctTxt(r.g,S.C[e.id].N):'—'}</td><td>${r.c??'—'}</td><td>${p?chg(p.p,'%')+' '+tierChip(p.lv,p.top):'—'}</td>${S.C[e.id].subj.map(k=>`<td>${r.vals[k]??'—'}／${r.sg[k]??'—'}／${r.lab[k]||'—'}</td>`).join('')}</tr>`});
+  h+=`</tbody></table></div><div class="cv"><canvas id="cvStu"></canvas></div>`;
+  S.after=()=>{if(!window.Chart)return;const ex=S.SE.filter(e=>S.C[e.id].map[sid]);S.charts.s=new Chart($('#cvStu'),{type:'line',data:{labels:ex.map(e=>e.name),datasets:[{label:'校排',data:ex.map(e=>S.C[e.id].map[sid].g??null),borderColor:'#b98b2c',backgroundColor:'#b98b2c',tension:.2}]},options:{maintainAspectRatio:false,scales:{y:{reverse:true,title:{display:true,text:'校排（越上面越前面）'}}},plugins:{legend:{display:false}}}})};
+  return h;
+}
+
+/* ---- 6 資料 ---- */
+function vData(){
+  let h=`<h2>考試清單</h2>`;
+  h+=S.SE.length?`<table><thead><tr><th class="l">考試</th><th>類型</th><th>日期</th><th>科目</th><th>有校排人數</th><th></th></tr></thead><tbody>${S.SE.map(e=>`<tr><td class="l">${esc(e.name)}</td><td>${esc(e.type)}</td><td>${esc(e.date||'')}</td><td>${(e.subj||[]).map(k=>SN[k]).join('')||'—'}</td><td>${S.C[e.id].N}</td><td><button class="btn red sm" onclick="delExam('${e.id}')">刪除</button></td></tr>`).join('')}</tbody></table>`:'<div class="note">還沒有考試。</div>';
+  h+=`<h2>新增考試</h2><div class="row"><label>名稱：<input type="text" id="nxN" placeholder="例：七上第二次段考" size="18"></label><label>類型：<select id="nxT"><option>段考</option><option>模擬考</option></select></label><label>日期：<input type="date" id="nxD"></label><button class="btn" onclick="addExam()">新增</button></div><div class="note">段考與模擬考分開比較（預設「只比同類型」），所以九年級模擬考不會拿去跟七年級段考比。</div>`;
+  h+=`<h2>匯入成績（同事的 Excel）</h2><div class="row"><label>匯入到：<select id="imE" onchange="if(S.imp){S.imp.eid=this.value;$('#imBox').innerHTML=impHtml()}">${S.SE.map(e=>`<option value="${e.id}" ${e.id===S.eid?'selected':''}>${esc(e.name)}</option>`).join('')}</select></label><input type="file" id="imF" accept=".xlsx,.xls" onchange="impFile(this)"></div><div id="imBox">${S.imp?impHtml():''}</div><div class="note">分頁名稱需為班級（701～716）；欄位要有「座號」與科目；「生物」會當作自然。<b>其他班的姓名不會存起來</b>，只保留我的班（${myC()}）的姓名。</div>`;
+  h+=`<h2>設定</h2><div class="row"><label>我的班級：<input type="text" id="stC" value="${esc(myC())}" size="4"></label><label>缺科同學：<select id="stP"><option value="skip" ${S.set.partial!=='sum'?'selected':''}>不列入校排（預設，較公平）</option><option value="sum" ${S.set.partial==='sum'?'selected':''}>依已有科目加總排名（同同事的表）</option></select></label><button class="btn gray sm" onclick="saveSet()">儲存</button></div>`;
+  h+=`<h2>備份</h2><div class="row"><button class="btn gray" onclick="backup()">⬇ 下載備份檔 (JSON)</button><label class="btn gray">⬆ 匯入備份<input type="file" accept=".json" hidden onchange="restore(this)"></label></div><div class="note">建議每次匯入新成績後下載一份，存到你的雲端硬碟。</div><div id="dmsg" class="${S.msg.startsWith('✅')?'ok':'warn'}">${esc(S.msg)}</div>`;
+  return h;
+}
+function say(m){S.msg=m;const d=$('#dmsg');if(d){d.textContent=m;d.className=m.startsWith('✅')?'ok':'warn'}}
+async function addExam(){
+  const name=$('#nxN').value.trim();if(!name)return say('請輸入考試名稱');
+  if(S.exams.some(e=>e.name===name))return say('已經有同名的考試');
+  const id='e'+Date.now().toString(36),o={name,type:$('#nxT').value,date:$('#nxD').value||new Date().toISOString().slice(0,10),ord:Date.now(),subj:['國','英','數','自','地','歷','公']};
+  await DBX.set('exams/'+id,o);S.exams.push({id,...o});S.eid=id;recompute();say('✅ 已新增「'+name+'」，請在下方匯入成績');render();
+}
+async function delExam(id){
+  const e=S.exams.find(x=>x.id===id);if(!confirm(`確定刪除「${e.name}」？這次考試的所有分數會一起移除，無法復原。`))return;
+  await DBX.del('exams/'+id);await DBX.del('scores/'+id);S.exams=S.exams.filter(x=>x.id!==id);delete S.sc[id];recompute();say('✅ 已刪除');render();
+}
+async function impFile(inp){
+  const f=inp.files[0];if(!f)return;
+  try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const res=parseWorkbook(XLSX,wb);S.imp={res,file:f.name,eid:$('#imE').value};}catch(e){S.imp=null;say('讀檔失敗：'+e.message)}
+  const b=$('#imBox');if(b)b.innerHTML=S.imp?impHtml():'';
+}
+function impHtml(){
+  const {res}=S.imp;if(res.err.length)return `<div class="err">${res.err.map(esc).join('<br>')}</div>`;
+  const cl=Object.keys(res.classes).sort(),subj=res.keys;
+  const sc=classesToScores(res),cp=compute(subj,sc,S.set.partial);
+  let tot=0,inc=[],mism=0,msamp=[],refN=0;
+  cl.forEach(c=>res.classes[c].forEach(r=>{tot++;const x=cp.map[c+pad2(r.seat)];if(x&&!x.complete)inc.push(c+pad2(r.seat));
+    if(r.ref!=null&&x&&x.complete){refN++;if(x.g!==r.ref){mism++;if(msamp.length<6)msamp.push(`${c+pad2(r.seat)}（表內${r.ref}／我算${x.g}）`)}}}));
+  S.imp.sc=sc;S.imp.subj=subj;
+  const cnt=cl.map(c=>({c,n:res.classes[c].filter(r=>Object.keys(r.vals).length).length}));const mx=Math.max(...cnt.map(x=>x.n));
+  const nodata=tot-cnt.reduce((a,x)=>a+x.n,0);
+  let h=`<div class="box"><b>${esc(S.imp.file)}</b>：${cl.length} 班、${tot} 人（有成績 ${tot-nodata} 人），科目：${subj.map(k=>SN[k]).join('、')}<br>各班有成績人數：${cnt.map(x=>x.n<mx*0.6?`<b class="warn">${x.c}:${x.n}</b>`:`${x.c}:${x.n}`).join('　')}${cnt.some(x=>x.n<mx*0.6)?'　<span class="warn">← 橘色的班可能還沒輸入完，現在匯入會讓全年級校排偏小</span>':''}<br>可排名 <b>${cp.N}</b> 人；缺科 <b class="${inc.length?'warn':''}">${inc.length}</b> 人${inc.length?'（'+inc.slice(0,12).join('、')+(inc.length>12?'…':'')+'，不列入排名）':''}`;
+  if(refN)h+=`<br>和表內「校排名」欄比對：${refN} 人中 <b class="${mism?'warn':'ok'}">${mism}</b> 人不同${mism?'：'+msamp.join('、')+'。原因通常是：同事的表把「缺科同學的部分總分」也拿來排名，造成排在他們後面的人多差 1 名。想完全比照她的表，到「設定」把缺科處理改成「依已有科目加總」':'，全部一致 ✅'}`;
+  if(res.warn.length)h+=`<br><span class="warn">${res.warn.map(esc).join('；')}</span>`;
+  h+=`<br>將寫入：<b>${esc((S.exams.find(e=>e.id===S.imp.eid)||{}).name||'')}</b>（會覆蓋這次考試原有的分數）</div><button class="btn" onclick="impGo()">✅ 確認寫入</button>`;
+  return h;
+}
+async function impGo(){
+  const I=S.imp;if(!I||!I.sc)return;const e=S.exams.find(x=>x.id===($('#imE')?$('#imE').value:I.eid));if(!e)return say('請先選擇考試');
+  await DBX.set('scores/'+e.id,I.sc);S.sc[e.id]=I.sc;e.subj=I.subj;await DBX.set('exams/'+e.id+'/subj',I.subj);
+  const mc='c'+myC(),rows=I.res.classes[myC()];
+  if(rows){const nm=S.names[mc]||{};rows.forEach(r=>{if(r.name)nm['s'+r.seat]=r.name});S.names[mc]=nm;await DBX.set('names/'+mc,nm)}
+  S.eid=e.id;S.imp=null;recompute();say('✅ 已寫入「'+e.name+'」');render();
+}
+async function saveSet(){const v=$('#stC').value.trim();if(!/^\d{3}$/.test(v))return say('班級請填三位數，例如 703');S.set.myClass=v;S.set.partial=$('#stP').value;await DBX.set('settings',S.set);recompute();say('✅ 已儲存');render()}
+async function backup(){
+  const o={ver:1,exams:await DBX.get('exams'),scores:await DBX.get('scores'),names:await DBX.get('names'),settings:await DBX.get('settings')};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='七年級校排看板備份_'+new Date().toISOString().slice(0,10)+'.json';a.click();say('✅ 已下載備份檔');
+}
+async function restore(inp){
+  const f=inp.files[0];if(!f)return;let o;try{o=JSON.parse(await f.text())}catch(e){return say('不是有效的備份檔')}
+  if(!o||!o.exams)return say('備份檔格式不對');if(!confirm('匯入備份會覆蓋目前所有資料，確定嗎？'))return;
+  await DBX.set('exams',o.exams||null);await DBX.set('scores',o.scores||null);await DBX.set('names',o.names||null);await DBX.set('settings',o.settings||null);
+  await loadAll();say('✅ 已匯入備份');render();
+}
+
+/* ================= 啟動 ================= */
+async function boot(){
+  try{await initBackend()}catch(e){$('#app').innerHTML='<div class="login"><h1>載入失敗</h1><p>'+esc(e.message)+'</p></div>';return}
+  AUTH.onUser(async u=>{
+    S.user=u;S.ok=false;
+    if(u){S.ok=DEMO||(ADMIN_EMAIL.toLowerCase().split(',').map(x=>x.trim()).includes(u.email.toLowerCase()));
+      if(S.ok){try{await loadAll()}catch(e){S.ok=false;$('#app').innerHTML='<div class="login"><h1>讀取失敗</h1><p>'+esc(e.message)+'</p><p class="note">請確認安全規則已貼上、且登入的是管理員信箱。</p></div>';return}}}
+    render();
+  });
+}
+if(typeof document!=='undefined'&&document.getElementById('app'))boot();
+</script>
+</body>
+</html>
