@@ -68,6 +68,7 @@ table.ct.rk2{margin-top:6px}table.ct tr.tot td{font-weight:800;background:#f1ede
 .p6 table.ct th,.p6 table.ct td{padding:1px 5px;line-height:1.25}.p6 .card{padding:4px 6px}.p6 table.ct.rk2{margin-top:3px}
 .lay-class table.ct.big{font-size:12px}
 #prt{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chipb{display:flex;flex-direction:column;align-items:center;min-width:64px;padding:6px 8px;border:1px solid #cfc9ba;border-radius:8px;background:#eef5ef;cursor:pointer;font-size:14px}.chipb span{font-size:12px;min-height:15px}.chipb.on{background:#b98b2c;color:#fff;border-color:#b98b2c}
 @media print{
  #app,.demo{display:none!important}
  #prt{display:block}
@@ -304,7 +305,7 @@ function progBanner(e){
 }
 function render(){
   killCharts();
-  const app=$('#app');window._nmOK=(S.tab==='mine'||S.tab==='stu'||S.tab==='prt');
+  const app=$('#app');window._nmOK=(S.tab==='mine'||S.tab==='stu'||S.tab==='prt'||S.tab==='cset');
   if(!S.loaded){app.innerHTML='<div class="login"><h1>載入中…</h1></div>';return}
   const V={over:vOver,prog:vProg,cmp:vCmp,stat:vStat,mine:vMine,stu:vStu,entry:vEntry,cset:vCset,prt:vPrt,admin:vAdmin}[S.tab];
   const e=S.eid&&S.SE[exIdx(S.eid)];
@@ -773,7 +774,7 @@ const CS_DEF={rc:true,rs:true,agree:'',subj:true,pos:true,cdn:true,sdn:true,sp:t
 const csOf=c=>({...CS_DEF,...((S.cs||{})['c'+c])||{}});
 // 連動：班排關掉→班排進退也不出現；校排關掉→校排進退名次、進退%也不出現
 function csEff(c){const o=csOf(c);return {...o,cdn:o.rc&&o.cdn,sdn:o.rs&&o.sdn,sp:o.rs&&o.sp}}
-function agreeSet(c){const s=String(csOf(c).agree||'').split(/[,，\s、]+/).map(Number).filter(n=>n>0);return s.length?new Set(s):null}
+function agreeSet(c){return new Set(String(csOf(c).agree||'').split(/[,，\s、]+/).map(Number).filter(n=>n>0))}
 function posLabel(rank,n){if(!rank||!n)return '—';const r=rank/n;return r<=0.1+EPS?'前10%':r<=0.2+EPS?'前11~20%':r<=0.3+EPS?'前21~30%':r<=0.4+EPS?'前31~40%':'41%後'}
 
 function gateClass(c,title){
@@ -790,8 +791,8 @@ function vCset(){
   h+=`<div class="box"><b>導師 PIN</b>：${S.pins['c'+c]?'已設定':'未設定'}　${isAdmin()?'':`<input type="password" id="csOld" inputmode="numeric" maxlength="4" size="5" placeholder="舊 PIN">`}<input type="password" id="csNew" inputmode="numeric" maxlength="4" size="5" placeholder="新 PIN"> <button class="btn gray sm" onclick="csChgPin('${c}')">更改 PIN</button><span id="csPm" class="warn"></span><div class="note">這個 PIN 同時保護「登打成績」「我的班」「個別查詢」「各班設定」「成績單」。管理員 PIN 可以解開所有班級。</div></div>`;
   h+=`<div class="box"><b>成績單：班排／校排要不要印</b>
    <div class="row" style="margin:8px 0 0"><label>${ck('csRc',o.rc)} 印班排名</label><label>${ck('csRs',o.rs)} 印校排名</label></div>
-   <div class="row" style="margin:6px 0 0"><label>班排同意名單（座號，逗號分隔；留空＝全班都印）：<input type="text" id="csAg" value="${esc(o.agree)}" size="24" placeholder="例：1,3,5,8"></label></div>
-   <div class="note">只有名單內的座號會印班排（含班排進退）；校排不受名單限制。請自行確認家長同意。</div></div>`;
+   <div class="note" style="margin:8px 0 4px"><b>家長同意名單</b>：點座號切換（金色＝同意）。同意＝可印班排「和」校排（含各自的進退）；沒點的同學，成績單完全不會出現任何班排、校排數字。名單長期保存，每次段考沿用。</div>${csChips(c)}
+   </div>`;
   h+=`<div class="box"><b>成績單要顯示哪些項目</b>（勾選才會出現；班排、校排關閉時，連動項目自動不出現）
    <div class="row" style="margin:8px 0 0"><label>${ck('csSubj',o.subj)} 各科成績</label><label>${ck('csPos',o.pos)} 各科全校位置（前10%…41%後）</label></div>
    <div class="row" style="margin:6px 0 0"><label>${ck('csCdn',o.cdn,!o.rc)} 班排進退名次（較上次）</label><label>${ck('csSdn',o.sdn,!o.rs)} 本次校排進退名次（較上次）</label><label>${ck('csSp',o.sp,!o.rs)} 本次校排進退％（較前3次平均）</label></div>
@@ -799,10 +800,17 @@ function vCset(){
   h+=`<div class="row"><button class="btn" onclick="csSave()">💾 儲存設定</button><span id="csMsg" class="ok"></span></div>`;
   return h;
 }
+function csSeats(c){let m=+((S.cls['c'+c]||{}).size)||0;S.SE.forEach(e=>{S.C[e.id].list.forEach(x=>{if(x.cls===c)m=Math.max(m,x.seat)})});return m||30}
+function csChips(c){const set=agreeSet(c),n=csSeats(c);let h='<div class="chips">';
+  for(let s=1;s<=n;s++){const nm=nameOf(c+pad2(s));h+=`<button type="button" class="chipb ${set.has(s)?'on':''}" onclick="csTog(${s})"><b>${s}</b><span>${esc(nm)}</span></button>`}
+  return h+`</div><div class="row" style="margin-top:8px"><button class="btn gray sm" onclick="csAll(1)">全部同意</button><button class="btn gray sm" onclick="csAll(0)">全部取消</button><span class="note">目前同意：${set.size} 位</span></div>`}
+async function csSaveAgree(c,arr){const s=[...new Set(arr)].sort((a,b)=>a-b).join(',');const o={...csOf(c),agree:s};await DBX.set('classSet/c'+c+'/agree',s||null);S.cs=S.cs||{};S.cs['c'+c]=o;render()}
+function csTog(s){const c=myC(),set=agreeSet(c);set.has(s)?set.delete(s):set.add(s);csSaveAgree(c,[...set])}
+function csAll(on){const c=myC();csSaveAgree(c,on?Array.from({length:csSeats(c)},(_,i)=>i+1):[])}
 function csLink(){const rc=$('#csRc').checked,rs=$('#csRs').checked;$('#csCdn').disabled=!rc;$('#csSdn').disabled=!rs;$('#csSp').disabled=!rs}
 async function csSave(){
   const c=myC(),v=id=>$(id).checked;
-  const o={rc:v('#csRc'),rs:v('#csRs'),agree:$('#csAg').value.trim(),subj:v('#csSubj'),pos:v('#csPos'),cdn:v('#csCdn'),sdn:v('#csSdn'),sp:v('#csSp'),note:$('#csNote').value.trim()};
+  const o={rc:v('#csRc'),rs:v('#csRs'),agree:csOf(c).agree||'',subj:v('#csSubj'),pos:v('#csPos'),cdn:v('#csCdn'),sdn:v('#csSdn'),sp:v('#csSp'),note:$('#csNote').value.trim()};
   await DBX.set('classSet/c'+c,o);S.cs=S.cs||{};S.cs['c'+c]=o;const m=$('#csMsg');if(m)m.textContent='✅ 已儲存 '+c+' 班設定';
 }
 async function csChgPin(c){const pm=m=>{const d=$('#csPm');if(d)d.textContent=m},nv=$('#csNew').value;if(!/^\d{4}$/.test(nv))return pm('新 PIN 要是 4 位數字');
@@ -812,11 +820,11 @@ async function csChgPin(c){const pm=m=>{const d=$('#csPm');if(d)d.textContent=m}
 /* ---- 成績單資料 ---- */
 function cardData(idx,sid,mc){
   const e=S.SE[idx],c=S.C[e.id],r=c.map[sid];if(!r)return null;
-  const f=csEff(mc),ag=agreeSet(mc),seat=+sid.slice(3),okC=f.rc&&(!ag||ag.has(seat));
+  const f=csEff(mc),ag=agreeSet(mc),seat=+sid.slice(3),okC=f.rc&&ag.has(seat),okS=f.rs&&ag.has(seat);
   const nSub={};c.subj.forEach(k=>{nSub[k]=c.list.filter(x=>isNum(x.vals[k])).length});
   const pe=priorExams(S.SE,idx,MODE()).slice(-1)[0],pr=pe&&S.C[pe.id].map[sid];
-  const p=f.rs?progress(S.SE,S.C,idx,sid,'T',MODE()):null;
-  return {seat,name:nameOf(sid),sid,e,r,f,okC,
+  const p=okS?progress(S.SE,S.C,idx,sid,'T',MODE()):null;
+  return {seat,name:nameOf(sid),sid,e,r,f,okC,okS,
     subs:c.subj.map(k=>({k,v:r.vals[k],pos:isNum(r.vals[k])?posLabel(r.sg[k],nSub[k]):'—'})),
     N:c.N,cdn:(okC&&r.c!=null&&pr&&pr.c!=null)?pr.c-r.c:null,hasPrev:!!pr,p};
 }
@@ -829,9 +837,9 @@ function cardBody(d){
   const L=[];
   if(d.okC)L.push(['班排',r.c??'—']);
   if(d.okC&&f.cdn)L.push(['班排進退名次',d.cdn==null?'—':plainN(d.cdn)]);
-  if(f.rs)L.push(['校排',r.g??'—']);
-  if(f.sdn)L.push(['校排進退名次',d.p?plainN(d.p.dn):'—']);
-  if(f.sp)L.push(['校排進退％',d.p?(d.p.top?'維持頂尖':plainP(d.p.p)+' '+(TIER[d.p.lv]||'')):'—']);
+  if(d.okS)L.push(['校排',r.g??'—']);
+  if(d.okS&&f.sdn)L.push(['校排進退名次',d.p?plainN(d.p.dn):'—']);
+  if(d.okS&&f.sp)L.push(['校排進退％',d.p?(d.p.top?'維持頂尖':plainP(d.p.p)+' '+(TIER[d.p.lv]||'')):'—']);
   if(L.length)h+=`<table class="ct rk2"><tbody>${L.map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>`;
   return h;
 }
@@ -851,7 +859,7 @@ function classSheet(idx,mc){
   ds.forEach(d=>{const r=d.r;h+=`<tr><td>${d.seat}</td><td>${esc(d.name)}</td>`;
     if(f.subj)d.subs.forEach(s=>{h+=`<td>${s.v??'—'}</td>`});
     if(f.pos)d.subs.forEach(s=>{h+=`<td>${s.pos}</td>`});
-    h+=`<td>${r.t??'—'}</td>${f.pos?`<td>${r.complete?posLabel(r.g,d.N):'—'}</td>`:''}${f.rc?`<td>${d.okC?(r.c??'—'):''}</td>`:''}${f.rc&&f.cdn?`<td>${d.okC&&d.cdn!=null?plainN(d.cdn):''}</td>`:''}${f.rs?`<td>${r.g??'—'}</td>`:''}${f.sdn?`<td>${d.p?plainN(d.p.dn):'—'}</td>`:''}${f.sp?`<td>${d.p?(d.p.top?'頂尖':plainP(d.p.p)):'—'}</td>`:''}</tr>`});
+    h+=`<td>${r.t??'—'}</td>${f.pos?`<td>${r.complete?posLabel(r.g,d.N):'—'}</td>`:''}${f.rc?`<td>${d.okC?(r.c??'—'):''}</td>`:''}${f.rc&&f.cdn?`<td>${d.okC&&d.cdn!=null?plainN(d.cdn):''}</td>`:''}${f.rs?`<td>${d.okS?(r.g??'—'):''}</td>`:''}${f.sdn?`<td>${d.p?plainN(d.p.dn):''}</td>`:''}${f.sp?`<td>${d.p?(d.p.top?'頂尖':plainP(d.p.p)):''}</td>`:''}</tr>`});
   h+=`</tbody></table>${csOf(mc).note?`<div class="cn">${esc(csOf(mc).note)}</div>`:''}</div>`;
   return h;
 }
