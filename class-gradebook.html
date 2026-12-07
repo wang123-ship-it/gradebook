@@ -342,7 +342,7 @@
     .wrap{ max-width:100%; padding:0; }
   }
 
-  /* v12-02r 成績單：創個人最高校排／進步科目 字體放大 */
+  /* v12-02s 成績單：創個人最高校排／進步科目 字體放大 */
   .card4 .st-progline{ font-size:19px !important; line-height:1.5 !important; }
   .card4.c6 .st-progline{ font-size:16px !important; }
   .card4 .st-prog{ font-size:inherit !important; padding:2px 9px !important; font-weight:800 !important; }
@@ -612,6 +612,7 @@
           <label><input type="checkbox" data-rankopt="school" style="width:auto;" onchange="setRankOpt(this)"> 校排名</label>
           <span id="entryRankStatus" style="color:#8a6d1f;"></span>
         </div>
+        <div class="row" style="margin-bottom:8px;"><button class="ghost" onclick="copyScoresForBoard()" id="cpBoardBtn">📋 複製本次成績（貼到全校看板）</button><span class="msg" style="margin:0;">一鍵複製「座號、姓名、各科」，到全校看板「✏ 登打成績」貼上即可，不用再打一次。</span></div>
         <div class="row" style="margin-bottom:8px;"><button class="ghost" onclick="impToggle()" id="impBtn">⬆ 從 Excel 匯入／貼上成績</button><span class="msg" style="margin:0;">已經輸入在別的 Excel？不用照順序排，系統看欄位名稱自動判讀。</span></div>
         <div id="impPanel" class="hidden" style="border:2px dashed #b9c6bf;border-radius:8px;padding:10px;margin-bottom:10px;background:#f7faf8;"></div>
         <div id="scoreEntryArea"></div>
@@ -632,6 +633,7 @@
         <h2>🏫 校排名補登（教務處公布後再輸入，不用解鎖成績）</h2>
         <div class="msg">段考成績單先發，校排名通常 1～2 週後才公布。公布後在這裡選那次段考，輸入每位學生的全校名次即可，只會更新校排名，不會動到任何分數。</div>
         <div class="row" style="margin:8px 0;"><select id="srExamSelect" onchange="loadSchoolRankEntry()"></select></div>
+        <div class="row" style="margin:8px 0;"><textarea id="srPaste" rows="2" placeholder="到全校看板「⭐ 我的班」按「📋 複製校排」，貼在這裡（座號＋校排名）" style="flex:1;min-width:240px;"></textarea><button class="ghost" onclick="pasteSchoolRank()">📥 套用貼上</button></div>
         <div id="srEntryArea"></div>
         <div class="row" style="margin-top:8px;"><button onclick="saveSchoolRankEntry()" class="hidden" id="srSaveBtn">💾 儲存校排名</button></div>
         <div class="msg" id="srMsg"></div>
@@ -1123,7 +1125,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02r";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02s";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -3420,6 +3422,46 @@ function renderRankOptInPanel(){
 function toggleRankOptIn(key){
   const ref = db.ref("rankOptIn/"+key);
   if (rankOptInCache[key]) ref.remove(); else ref.set(true);
+}
+
+/* ---- 與全校看板往返：一鍵複製成績、一鍵貼上校排 ---- */
+function copyToClipboard(text, done){
+  const fin = ()=>done && done();
+  if (navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(fin).catch(()=>{ legacyCopy(text); fin(); }); }
+  else { legacyCopy(text); fin(); }
+}
+function legacyCopy(text){ const t=document.createElement("textarea"); t.value=text; t.style.position="fixed"; t.style.opacity="0"; document.body.appendChild(t); t.select(); try{ document.execCommand("copy"); }catch(e){} t.remove(); }
+function copyScoresForBoard(){
+  if (!document.querySelector(".scoreInput")){ showMsg("scoreMsg","請先選擇或開啟一次考試", true); return; }
+  const lines = [["座號","姓名",...SUBJECTS].join("\t")]; let n = 0;
+  activeStudents().sort((a,b)=>(a[1].no||0)-(b[1].no||0)).forEach(([k,st])=>{
+    const v = SUBJECTS.map(sub=>{ const i = document.querySelector(`.scoreInput[data-stu="${k}"][data-subj="${sub}"]`); return i && i.value!=="" ? i.value : ""; });
+    if (v.some(x=>x!=="")) n++;
+    lines.push([st.no, st.name, ...v].join("\t"));
+  });
+  if (!n){ showMsg("scoreMsg","表格還沒有任何分數可以複製", true); return; }
+  copyToClipboard(lines.join("\n"), ()=>showMsg("scoreMsg","✅ 已複製 "+n+" 位同學的成績。到全校看板「✏ 登打成績」的貼上框按 Ctrl+V 即可。"));
+}
+function pasteSchoolRank(){
+  const key = document.getElementById("srExamSelect").value;
+  if (!key){ showMsg("srMsg","請先在上方選擇要補登校排名的段考", true); return; }
+  const t = (document.getElementById("srPaste").value||"").trim();
+  if (!t){ showMsg("srMsg","請先把全校看板複製的校排貼在框裡", true); return; }
+  const lines = t.split(/\r?\n/).filter(x=>x.trim()), sp = l=> l.indexOf("\t")>=0 ? l.split("\t").map(x=>x.trim()) : l.trim().split(/[\s,，]+/);
+  let cs = 0, cr = 1, start = 0; const f = sp(lines[0]);
+  if (f.some(x=>/座號/.test(x)) || isNaN(parseFloat(f[0]))){ f.forEach((x,i)=>{ if (/座號/.test(x)) cs = i; else if (/校排|全校/.test(x) && !/進退|PR|百分/.test(x)) cr = i; }); start = 1; }
+  const bySeat = {}; activeStudents().forEach(([k,st])=>{ bySeat[st.no] = k; });
+  let n = 0; const chg = [], miss = [];
+  for (let i=start;i<lines.length;i++){
+    const c = sp(lines[i]), seat = Number(c[cs]), r = Number(c[cr]);
+    if (!isFinite(seat) || c[cr]===undefined || c[cr]==="" || !isFinite(r) || r<1) continue;
+    const k = bySeat[seat]; if (!k){ miss.push(seat); continue; }
+    const inp = document.querySelector(`.srInput[data-stu="${k}"]`); if (!inp) continue;
+    const old = inp.value; if (old!=="" && Number(old)!==r) chg.push(seat+"號 "+old+"→"+r);
+    inp.value = r; n++;
+  }
+  if (!n){ showMsg("srMsg","沒有讀到任何「座號＋校排名」。請確認貼的是全校看板的「📋 複製校排」內容。", true); return; }
+  showMsg("srMsg","✅ 已填入 "+n+" 位"+(chg.length?"；其中 "+chg.length+" 位和原本不同："+chg.slice(0,10).join("、")+(chg.length>10?"…":""):"，和原本全部一致")+(miss.length?"；找不到座號："+miss.slice(0,6).join("、"):"")+"。請檢查後按「💾 儲存校排名」。", chg.length>0);
 }
 
 /* ---- 校排名補登（獨立於成績，不必解鎖）---- */
