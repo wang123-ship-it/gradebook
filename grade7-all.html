@@ -56,6 +56,29 @@ table.entry td{padding:2px 4px}
 td.st-done{background:#e6f4ea}td.st-part{background:#fff3cd}td.st-none{background:#f1f1f1;color:#888}
 .pin{max-width:380px;margin:24px auto;text-align:center}
 .login{max-width:440px;margin:12vh auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;text-align:center}
+.pv .page{display:grid;gap:8px;margin-bottom:14px;border:1px dashed #cfc9ba;padding:8px;background:#fff}
+.card{border:1px solid #333;border-radius:6px;padding:6px 8px;background:#fff;break-inside:avoid}
+.ch{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #333;padding-bottom:3px;margin-bottom:4px}
+.sn{font-size:.8em;color:#666}
+table.ct{width:100%}table.ct th,table.ct td{padding:2px 6px;white-space:nowrap}
+table.ct.rk2{margin-top:6px}table.ct tr.tot td{font-weight:800;background:#f1ede1}
+.cn{margin-top:4px;font-size:.85em}.sh{font-size:20px;font-weight:800;margin-bottom:8px}
+.p1{grid-template-columns:1fr;font-size:18px}
+.p4{grid-template-columns:1fr 1fr;font-size:13px}.p6{grid-template-columns:1fr 1fr;font-size:11px}
+.p6 table.ct th,.p6 table.ct td{padding:1px 5px;line-height:1.25}.p6 .card{padding:4px 6px}.p6 table.ct.rk2{margin-top:3px}
+.lay-class table.ct.big{font-size:12px}
+#prt{display:none}
+@media print{
+ #app,.demo{display:none!important}
+ #prt{display:block}
+ #prt .page{display:grid;break-after:page;border:0;padding:0;height:270mm;gap:4mm}
+ #prt .page:last-child{break-after:auto}
+ #prt.lay-four .page{grid-template-rows:1fr 1fr}#prt.lay-six .page{grid-template-rows:1fr 1fr 1fr}
+ #prt .card{display:flex;flex-direction:column}
+ #prt .up{color:#c0392b!important}#prt .dn{color:#2e7d32!important}
+ #prt table.ct.big{font-size:10px}
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 </style>
 </head>
 <body>
@@ -64,7 +87,7 @@ td.st-done{background:#e6f4ea}td.st-part{background:#fff3cd}td.st-none{backgroun
 /* ================= 設定（FB_CONFIG 是公子自己的 Firebase；各班老師不用改任何東西） ================= */
 const FB_CONFIG={ apiKey:"AIzaSyDCauEZKrHAQS-Hf5J4MCf5g7jhzjbu8QA", authDomain:"ffjh-115-118-grade.firebaseapp.com", databaseURL:"https://ffjh-115-118-grade-default-rtdb.asia-southeast1.firebasedatabase.app", projectId:"ffjh-115-118-grade", storageBucket:"ffjh-115-118-grade.firebasestorage.app", messagingSenderId:"6674249021", appId:"1:6674249021:web:a6f64326714f5952140154" };
 /* ============================================================================ */
-const VER='全年級版 v2.1 · 12-07';
+const VER='全年級版 v2.2 · 12-07';
 const FB_ROOT='pub';
 const ALLK=['國','英','數','自','地','歷','公','社'];
 const SN={國:'國文',英:'英文',數:'數學',自:'自然',地:'地理',歷:'歷史',公:'公民',社:'社會',T:'總分'};
@@ -222,7 +245,7 @@ function classList(){
 }
 function applyRaw(raw){
   const ex=raw.exams||{};S.exams=Object.keys(ex).map(id=>({id,...ex[id]}));
-  S.sc=raw.scores||{};S.pins=raw.pins||{};S.cls=raw.classes||{};S.meta=raw.meta||{};
+  S.sc=raw.scores||{};S.pins=raw.pins||{};S.cls=raw.classes||{};S.meta=raw.meta||{};S.cs=raw.classSet||{};
   S.set={...DEF_SET,...(raw.settings||{})};S.loaded=true;recompute();
 }
 function subjSort(sj){const o=S.set.order||'';const ix=k=>{const i=o.indexOf(k);return i<0?99:i};return (sj||['國','英','數','自','地','歷','公']).slice().sort((a,b)=>ix(a)-ix(b))}
@@ -237,7 +260,7 @@ function saveNames(cls,obj){const a=namesAll();a[cls]=obj;lsSet(LSK.names,JSON.s
 
 const exIdx=id=>S.SE.findIndex(e=>e.id===id);
 const sameSet=(a,b)=>!!a&&!!b&&(a.subj||[]).join()===(b.subj||[]).join()&&!!a.useT===!!b.useT;
-function nameOf(sid){const c=sid.slice(0,3),n=namesAll()[c];return n&&n[+sid.slice(3)]||''}
+function nameOf(sid){if(!window._nmOK)return '';const c=sid.slice(0,3);if(!classOK(c))return '';const n=namesAll()[c];return n&&n[+sid.slice(3)]||''}
 function who(sid){const nm=nameOf(sid);return nm?`${esc(nm)}<span class="rk">${sid}</span>`:sid}
 function chg(p,suffix){if(p==null)return '<span class="fl">—</span>';const a=r1(Math.abs(p));if(a<0.05)return '<span class="fl">持平</span>';return p>0?`<span class="up">▲${a}${suffix||''}</span>`:`<span class="dn">▼${a}${suffix||''}</span>`}
 function chgN(n){if(n==null)return '<span class="fl">—</span>';return n>0?`<span class="up">▲${n}</span>`:n<0?`<span class="dn">▼${-n}</span>`:'<span class="fl">持平</span>'}
@@ -254,7 +277,7 @@ function sortable(root){root.querySelectorAll('table.sortable').forEach(t=>{
 
 /* ================= 畫面 ================= */
 /* ================= 畫面外框 ================= */
-const TABS=[['over','📊 全年級總覽'],['prog','🏆 校排進步榜'],['cmp','🏫 各班比較'],['stat','📋 登打狀況'],['mine','⭐ 我的班'],['stu','🔍 個別查詢'],['entry','✏ 登打成績'],['admin','🛠 管理']];
+const TABS=[['over','📊 全年級總覽'],['prog','🏆 校排進步榜'],['cmp','🏫 各班比較'],['stat','📋 登打狀況'],['mine','⭐ 我的班'],['stu','🔍 個別查詢'],['entry','✏ 登打成績'],['cset','⚙ 各班設定'],['prt','🖨 成績單'],['admin','🛠 管理']];
 function shell(inner){
   const cl=classList();
   return `${DEMO?'<div class="demo">⚠ 示範模式：尚未設定 Firebase，資料只存在這個分頁、關掉就消失。</div>':''}
@@ -280,9 +303,9 @@ function progBanner(e){
 }
 function render(){
   killCharts();
-  const app=$('#app');
+  const app=$('#app');window._nmOK=(S.tab==='mine'||S.tab==='stu'||S.tab==='prt');
   if(!S.loaded){app.innerHTML='<div class="login"><h1>載入中…</h1></div>';return}
-  const V={over:vOver,prog:vProg,cmp:vCmp,stat:vStat,mine:vMine,stu:vStu,entry:vEntry,admin:vAdmin}[S.tab];
+  const V={over:vOver,prog:vProg,cmp:vCmp,stat:vStat,mine:vMine,stu:vStu,entry:vEntry,cset:vCset,prt:vPrt,admin:vAdmin}[S.tab];
   const e=S.eid&&S.SE[exIdx(S.eid)];
   const pre=(e&&['over','prog','cmp','mine','stu'].includes(S.tab))?`<div class="box" style="margin:0 0 10px">${progBanner(e)}</div>`:'';
   app.innerHTML=shell(pre+V());
@@ -370,6 +393,7 @@ function vCmp(){
 function vMine(){
   if(!S.eid)return noData();
   if(!myC())return `<div class="box">請先在右上角選擇「我的班級」。</div>`;
+  if(!classOK(myC()))return `<div class="row"><b>班級 ${myC()}</b></div>`+pinBox('c'+myC(),`${myC()} 班 密碼`);
   const mc=myC(),idx=exIdx(S.eid),c=S.C[S.eid];
   const mem=c.list.filter(x=>x.cls===mc).sort((a,b)=>(a.g??1e9)-(b.g??1e9)||a.seat-b.seat);
   let h=`<div class="phdr">${mc} 班校排進退｜${esc(S.SE[idx].name)}｜導師自用，勿發給學生</div><div class="row noprint">${examSel('es','setEid(this.value)')}${modeSel()}<button class="btn gray sm" onclick="window.print()">🖨 列印</button><button class="btn sm" onclick="copyRank()">📋 複製校排（貼回 703／自己的 Excel）</button><button class="btn sm" onclick="exportMine()">⬇ 匯出本次校排</button><button class="btn sm" onclick="exportAllMine()">⬇ 匯出全部考試校排（每次一個分頁＋總表）</button></div>`;
@@ -420,6 +444,7 @@ function vStu(){
   if(!S.eid)return noData();
   const cls=[...new Set(S.SE.flatMap(e=>S.C[e.id].clsList))].sort();
   if(!S.stu)S.stu={c:myC()||cls[0],n:1};
+  if(!classOK(S.stu.c))return `<div class="row"><label>班級：<select onchange="S.stu={c:this.value,n:1};render()">${cls.map(c=>`<option ${c===S.stu.c?'selected':''}>${c}</option>`).join('')}</select></label></div>`+pinBox('c'+S.stu.c,`${S.stu.c} 班 密碼`);
   const seatsOf=cl=>[...new Set(S.SE.flatMap(e=>S.C[e.id].list.filter(x=>x.cls===cl).map(x=>x.seat)))].sort((a,b)=>a-b);
   const seats=seatsOf(S.stu.c);if(!seats.includes(S.stu.n))S.stu.n=seats[0];
   const sid=S.stu.c+pad2(S.stu.n);
@@ -615,13 +640,13 @@ async function impGo(){
   S.eid=e.id;S.imp=null;say('✅ 已寫入「'+e.name+'」');
 }
 async function backup(){
-  const o={ver:2,exams:await DBX.get('exams'),scores:await DBX.get('scores'),classes:await DBX.get('classes'),meta:await DBX.get('meta'),settings:await DBX.get('settings')};
+  const o={ver:2,exams:await DBX.get('exams'),scores:await DBX.get('scores'),classes:await DBX.get('classes'),meta:await DBX.get('meta'),classSet:await DBX.get('classSet'),settings:await DBX.get('settings')};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='七年級校排看板備份_'+new Date().toISOString().slice(0,10)+'.json';a.click();say('✅ 已下載備份檔');
 }
 async function restore(inp){
   const f=inp.files[0];if(!f)return;let o;try{o=JSON.parse(await f.text())}catch(e){return say('不是有效的備份檔')}
   if(!o||!o.exams)return say('備份檔格式不對');if(!confirm('匯入備份會覆蓋目前所有考試與成績，確定嗎？'))return;
-  await DBX.set('exams',o.exams||null);await DBX.set('scores',o.scores||null);await DBX.set('classes',o.classes||null);await DBX.set('meta',o.meta||null);await DBX.set('settings',o.settings||null);say('✅ 已匯入備份');
+  await DBX.set('exams',o.exams||null);await DBX.set('scores',o.scores||null);await DBX.set('classes',o.classes||null);await DBX.set('meta',o.meta||null);await DBX.set('classSet',o.classSet||null);await DBX.set('settings',o.settings||null);say('✅ 已匯入備份');
 }
 
 /* ================= 啟動 ================= */
@@ -733,6 +758,115 @@ function ckBody(){
   return h;
 }
 function ckHtml(){return `<h2 class="noprint">🔍 核對：我的 Excel／703 看板 ↔ 全校看板</h2><div class="noprint"><div class="row"><textarea id="ckTx" rows="3" style="flex:1;min-width:260px" placeholder="貼上 703 看板「📋 複製本次成績」的內容（或「座號＋校排名」）"></textarea><button class="btn gray" onclick="ckPaste()">核對貼上內容</button><label class="btn gray">⬆ 上傳 Excel<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="ckFile(this)"></label></div><div id="ckBox" style="margin-top:6px">${ckBody()}</div></div>`}
+/* ================= 各班設定 / 成績單 ================= */
+const CS_DEF={rc:true,rs:true,agree:'',subj:true,pos:true,cdn:true,sdn:true,sp:true,note:''};
+const csOf=c=>({...CS_DEF,...((S.cs||{})['c'+c])||{}});
+// 連動：班排關掉→班排進退也不出現；校排關掉→校排進退名次、進退%也不出現
+function csEff(c){const o=csOf(c);return {...o,cdn:o.rc&&o.cdn,sdn:o.rs&&o.sdn,sp:o.rs&&o.sp}}
+function agreeSet(c){const s=String(csOf(c).agree||'').split(/[,，\s、]+/).map(Number).filter(n=>n>0);return s.length?new Set(s):null}
+function posLabel(rank,n){if(!rank||!n)return '—';const r=rank/n;return r<=0.1+EPS?'前10%':r<=0.2+EPS?'前11~20%':r<=0.3+EPS?'前21~30%':r<=0.4+EPS?'前31~40%':'41%後'}
+
+function gateClass(c,title){
+  if(!c)return `<div class="box">請先在右上角選擇「我的班級」。</div>`;
+  if(!classOK(c))return `<div class="row"><b>班級 ${c}</b></div>`+pinBox('c'+c,title||`${c} 班 密碼`);
+  return '';
+}
+
+/* ---- 各班設定 ---- */
+function vCset(){
+  const c=myC(),g=gateClass(c,`${c} 班 導師密碼`);if(g)return g;
+  const o=csOf(c),ck=(id,v,dis)=>`<input type="checkbox" id="${id}" ${v?'checked':''} ${dis?'disabled':''} onchange="csLink()" style="width:auto">`;
+  let h=`<h2>${c} 班 設定</h2>`;
+  h+=`<div class="box"><b>導師 PIN</b>：${S.pins['c'+c]?'已設定':'未設定'}　<button class="btn gray sm" onclick="csChgPin('${c}')">更改 PIN</button><div class="note">這個 PIN 同時保護「登打成績」「我的班」「個別查詢」「各班設定」「成績單」。管理員 PIN 可以解開所有班級。</div></div>`;
+  h+=`<div class="box"><b>成績單：班排／校排要不要印</b>
+   <div class="row" style="margin:8px 0 0"><label>${ck('csRc',o.rc)} 印班排名</label><label>${ck('csRs',o.rs)} 印校排名</label></div>
+   <div class="row" style="margin:6px 0 0"><label>班排同意名單（座號，逗號分隔；留空＝全班都印）：<input type="text" id="csAg" value="${esc(o.agree)}" size="24" placeholder="例：1,3,5,8"></label></div>
+   <div class="note">只有名單內的座號會印班排（含班排進退）；校排不受名單限制。請自行確認家長同意。</div></div>`;
+  h+=`<div class="box"><b>成績單要顯示哪些項目</b>（勾選才會出現；班排、校排關閉時，連動項目自動不出現）
+   <div class="row" style="margin:8px 0 0"><label>${ck('csSubj',o.subj)} 各科成績</label><label>${ck('csPos',o.pos)} 各科全校位置（前10%…41%後）</label></div>
+   <div class="row" style="margin:6px 0 0"><label>${ck('csCdn',o.cdn,!o.rc)} 班排進退名次（較上次）</label><label>${ck('csSdn',o.sdn,!o.rs)} 本次校排進退名次（較上次）</label><label>${ck('csSp',o.sp,!o.rs)} 本次校排進退％（較前3次平均）</label></div>
+   <div class="row" style="margin:6px 0 0"><label>備註（印在成績單下方）：<input type="text" id="csNote" value="${esc(o.note)}" size="36" placeholder="例：請家長簽名"></label></div></div>`;
+  h+=`<div class="row"><button class="btn" onclick="csSave()">💾 儲存設定</button><span id="csMsg" class="ok"></span></div>`;
+  return h;
+}
+function csLink(){const rc=$('#csRc').checked,rs=$('#csRs').checked;$('#csCdn').disabled=!rc;$('#csSdn').disabled=!rs;$('#csSp').disabled=!rs}
+async function csSave(){
+  const c=myC(),v=id=>$(id).checked;
+  const o={rc:v('#csRc'),rs:v('#csRs'),agree:$('#csAg').value.trim(),subj:v('#csSubj'),pos:v('#csPos'),cdn:v('#csCdn'),sdn:v('#csSdn'),sp:v('#csSp'),note:$('#csNote').value.trim()};
+  await DBX.set('classSet/c'+c,o);S.cs=S.cs||{};S.cs['c'+c]=o;const m=$('#csMsg');if(m)m.textContent='✅ 已儲存 '+c+' 班設定';
+}
+async function csChgPin(c){if(!confirm(c+' 班的 PIN 要重設嗎？重設後請立刻設定新的 PIN。'))return;await DBX.del('pins/c'+c);S.pins['c'+c]=null;ssSet('u_c'+c,'0');render()}
+
+/* ---- 成績單資料 ---- */
+function cardData(idx,sid,mc){
+  const e=S.SE[idx],c=S.C[e.id],r=c.map[sid];if(!r)return null;
+  const f=csEff(mc),ag=agreeSet(mc),seat=+sid.slice(3),okC=f.rc&&(!ag||ag.has(seat));
+  const nSub={};c.subj.forEach(k=>{nSub[k]=c.list.filter(x=>isNum(x.vals[k])).length});
+  const pe=priorExams(S.SE,idx,MODE()).slice(-1)[0],pr=pe&&S.C[pe.id].map[sid];
+  const p=f.rs?progress(S.SE,S.C,idx,sid,'T',MODE()):null;
+  return {seat,name:nameOf(sid),sid,e,r,f,okC,
+    subs:c.subj.map(k=>({k,v:r.vals[k],pos:isNum(r.vals[k])?posLabel(r.sg[k],nSub[k]):'—'})),
+    N:c.N,cdn:(okC&&r.c!=null&&pr&&pr.c!=null)?pr.c-r.c:null,hasPrev:!!pr,p};
+}
+const plainN=n=>n==null?'—':n>0?`<span class="up">▲${n}</span>`:n<0?`<span class="dn">▼${-n}</span>`:'<span class="fl">持平</span>';
+function cardBody(d){
+  const f=d.f,r=d.r;let h='';
+  if(f.subj||f.pos){h+=`<table class="ct"><thead><tr><th>科目</th>${f.subj?'<th>成績</th>':''}${f.pos?'<th>全校位置</th>':''}</tr></thead><tbody>`;
+    d.subs.forEach(s=>{h+=`<tr><td>${SN[s.k]}</td>${f.subj?`<td>${s.v??'—'}</td>`:''}${f.pos?`<td>${s.pos}</td>`:''}</tr>`});
+    h+=`<tr class="tot"><td>總分</td>${f.subj?`<td>${r.complete?r.t:(r.t??'—')}</td>`:''}${f.pos?`<td>${r.complete?posLabel(r.g,d.N):'—'}</td>`:''}</tr></tbody></table>`}
+  const L=[];
+  if(d.okC)L.push(['班排',r.c??'—']);
+  if(d.okC&&f.cdn)L.push(['班排進退名次',d.cdn==null?'—':plainN(d.cdn)]);
+  if(f.rs)L.push(['校排',r.g??'—']);
+  if(f.sdn)L.push(['校排進退名次',d.p?plainN(d.p.dn):'—']);
+  if(f.sp)L.push(['校排進退％',d.p?(d.p.top?'維持頂尖':plainP(d.p.p)+' '+(TIER[d.p.lv]||'')):'—']);
+  if(L.length)h+=`<table class="ct rk2"><tbody>${L.map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>`;
+  return h;
+}
+const plainP=p=>{const a=r1(Math.abs(p));return a<0.05?'持平':p>0?`<span class="up">▲${a}%</span>`:`<span class="dn">▼${a}%</span>`};
+function cardHtml(d,idx){
+  const who=d.name?`${esc(d.name)}<span class="sn">（${d.seat} 號）</span>`:`${d.seat} 號`;
+  return `<div class="card"><div class="ch"><b>${S.me} 班　${who}</b><span>${esc(d.e.name)}</span></div>${cardBody(d)}${csOf(S.me).note?`<div class="cn">${esc(csOf(S.me).note)}</div>`:''}</div>`;
+}
+function classSheet(idx,mc){
+  const e=S.SE[idx],c=S.C[e.id],f=csEff(mc),mem=c.list.filter(x=>x.cls===mc).sort((a,b)=>a.seat-b.seat);
+  if(!mem.length)return `<div class="box">這次考試沒有 ${mc} 班的資料。</div>`;
+  const ds=mem.map(x=>cardData(idx,x.sid,mc));
+  let h=`<div class="sheet"><div class="sh">${mc} 班　${esc(e.name)} 成績單</div><table class="ct big"><thead><tr><th>座號</th><th>姓名</th>`;
+  if(f.subj)c.subj.forEach(k=>{h+=`<th>${SN[k]}</th>`});
+  if(f.pos)c.subj.forEach(k=>{h+=`<th>${SN[k]}<br><small>位置</small></th>`});
+  h+=`<th>總分</th>${f.pos?'<th>總分位置</th>':''}${f.rc?'<th>班排</th>':''}${f.rc&&f.cdn?'<th>班排<br>進退</th>':''}${f.rs?'<th>校排</th>':''}${f.sdn?'<th>校排<br>進退名次</th>':''}${f.sp?'<th>校排<br>進退％</th>':''}</tr></thead><tbody>`;
+  ds.forEach(d=>{const r=d.r;h+=`<tr><td>${d.seat}</td><td>${esc(d.name)}</td>`;
+    if(f.subj)d.subs.forEach(s=>{h+=`<td>${s.v??'—'}</td>`});
+    if(f.pos)d.subs.forEach(s=>{h+=`<td>${s.pos}</td>`});
+    h+=`<td>${r.t??'—'}</td>${f.pos?`<td>${r.complete?posLabel(r.g,d.N):'—'}</td>`:''}${f.rc?`<td>${d.okC?(r.c??'—'):''}</td>`:''}${f.rc&&f.cdn?`<td>${d.okC&&d.cdn!=null?plainN(d.cdn):''}</td>`:''}${f.rs?`<td>${r.g??'—'}</td>`:''}${f.sdn?`<td>${d.p?plainN(d.p.dn):'—'}</td>`:''}${f.sp?`<td>${d.p?(d.p.top?'頂尖':plainP(d.p.p)):'—'}</td>`:''}</tr>`});
+  h+=`</tbody></table>${csOf(mc).note?`<div class="cn">${esc(csOf(mc).note)}</div>`:''}</div>`;
+  return h;
+}
+function cardsSheet(idx,mc,per){
+  const e=S.SE[idx],c=S.C[e.id],mem=c.list.filter(x=>x.cls===mc).sort((a,b)=>a.seat-b.seat);
+  if(!mem.length)return `<div class="box">這次考試沒有 ${mc} 班的資料。</div>`;
+  const ds=mem.map(x=>cardData(idx,x.sid,mc)),pages=[];
+  for(let i=0;i<ds.length;i+=per)pages.push(ds.slice(i,i+per));
+  return pages.map(pg=>`<div class="page p${per}">${pg.map(d=>cardHtml(d,idx)).join('')}</div>`).join('');
+}
+function vPrt(){
+  const c=myC(),g=gateClass(c,`${c} 班 密碼`);if(g)return g;
+  if(!S.SE.length)return noData();
+  if(!S.pr)S.pr={lay:'class'};
+  const idx=exIdx(S.eid),LAY=[['class','班級成績單（一張表）'],['one','個人整頁（一人一頁）'],['four','一頁 4 人'],['six','一頁 6 人']];
+  let h=`<div class="row noprint">${examSel('es','setEid(this.value)')}<label>版型：<select id="prLay" onchange="S.pr.lay=this.value;render()">${LAY.map(([k,t])=>`<option value="${k}" ${S.pr.lay===k?'selected':''}>${t}</option>`).join('')}</select></label>${modeSel()}<button class="btn" onclick="doPrint()">🖨 列印／存成 PDF</button><a href="javascript:go('cset')" class="note">要印哪些欄位 → 各班設定</a></div>`;
+  h+=`<div class="note noprint">姓名來自「登打成績」頁你貼上的姓名（只存在這台電腦）；沒有貼姓名就只印座號。列印時請在瀏覽器把邊界設成「預設」、取消「頁首頁尾」。</div>`;
+  const body=S.pr.lay==='class'?classSheet(idx,c):S.pr.lay==='one'?cardsSheet(idx,c,1):S.pr.lay==='four'?cardsSheet(idx,c,4):cardsSheet(idx,c,6);
+  return h+`<div id="prBody" class="pv lay-${S.pr.lay}">${body}</div>`;
+}
+function doPrint(){
+  const b=$('#prBody');if(!b)return;let p=$('#prt');if(!p){p=document.createElement('div');p.id='prt';document.body.appendChild(p)}
+  p.className='lay-'+S.pr.lay;p.innerHTML=b.innerHTML;
+  const st=document.getElementById('pgsty')||document.head.appendChild(Object.assign(document.createElement('style'),{id:'pgsty'}));
+  st.textContent=`@page{size:A4 ${S.pr.lay==='class'?'landscape':'portrait'};margin:10mm}`;
+  window.print();
+}
 
 </script>
 </body>
