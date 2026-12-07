@@ -210,7 +210,7 @@ const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const ssGet=k=>{try{return sessionStorage.getItem(k)}catch(e){return null}};
 const ssSet=(k,v)=>{try{sessionStorage.setItem(k,v)}catch(e){}};
 const LSK={me:'g7all_me',mode:'g7all_mode',names:'g7all_names'};
-const DEF_SET={mode:'same',partial:'sum',special:{'709':'藝才班'},classes:'',order:'國英數自地歷公社'};
+const DEF_SET={mode:'same',partial:'sum',special:{},classes:'',order:'國英數自地歷公社'};
 const S={exams:[],sc:{},pins:{},cls:{},meta:{},set:{...DEF_SET},C:{},SE:[],tab:'over',eid:null,key:'T',charts:{},imp:null,msg:'',stu:null,cmpCls:'',me:lsGet(LSK.me,''),modeL:lsGet(LSK.mode,''),loaded:false,en:null};
 const myC=()=>S.me||'';
 const MODE=()=>S.modeL||S.set.mode||'same';
