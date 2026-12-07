@@ -342,7 +342,7 @@
     .wrap{ max-width:100%; padding:0; }
   }
 
-  /* v12-02q 成績單：創個人最高校排／進步科目 字體放大 */
+  /* v12-02r 成績單：創個人最高校排／進步科目 字體放大 */
   .card4 .st-progline{ font-size:19px !important; line-height:1.5 !important; }
   .card4.c6 .st-progline{ font-size:16px !important; }
   .card4 .st-prog{ font-size:inherit !important; padding:2px 9px !important; font-weight:800 !important; }
@@ -1123,7 +1123,7 @@ const isMonitor = params.get("monitor") === "1";
 
 if (isAdmin) {
   document.getElementById("pageTitle").textContent = "703班 老師後台";
-  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02q";
+  document.getElementById("pageSub").textContent = "成績輸入 / 學生名單管理　v12-02r";
   document.getElementById("adminLogin").classList.remove("hidden");
 } else if (isMonitor) {
   document.getElementById("pageTitle").textContent = "703班 小老師成績登記";
@@ -3073,7 +3073,7 @@ function rankLineHtml(r, stuKey, opt, schoolRankData, start, end){
   }
   return h;
 }
-/* 校排進退步：(前三次校排平均 − 本次校排) ÷ 前三次校排平均。前三次平均 250 名以後，6%～10% 併入「10～19%」級 */
+/* 校排進退步：(前三次校排平均 − 本次校排) ÷ 前三次校排平均。統一以 10% 為進步／退步標準（20%、30% 為更高級距） */
 function schoolDeltaOf(stuKey, schoolRankData, start, end){
   const has = k=> schoolRankData && schoolRankData[k] && schoolRankData[k][stuKey]!==undefined && schoolRankData[k][stuKey]!==null && schoolRankData[k][stuKey]!=="";
   const majors = Object.entries(examsCache).filter(([k,e])=>e.isMajor && has(k)).sort((a,b)=>(a[1].date||"").localeCompare(b[1].date||""));
@@ -3087,7 +3087,7 @@ function schoolDeltaOf(stuKey, schoolRankData, start, end){
   if (!vals.length) return null;
   const avg = vals.reduce((a,b)=>a+b,0)/vals.length, prev = vals[vals.length-1];
   if (avg<=10 && cur<=10) return { top:true, p:(avg-cur)/avg*100, tier:0, avg, cur, prev, n:vals.length };
-  const p = (avg-cur)/avg*100, ap = Math.abs(p), lo = avg>=250 ? 6 : 10;
+  const p = (avg-cur)/avg*100, ap = Math.abs(p), lo = 10;
   const tier = ap>=30 ? 3 : ap>=20 ? 2 : ap>=lo ? 1 : 0;
   return { p, tier, avg, cur, prev, n:vals.length };
 }
