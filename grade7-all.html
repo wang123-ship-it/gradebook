@@ -232,9 +232,10 @@ const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch
 const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const ssGet=k=>{try{return sessionStorage.getItem(k)}catch(e){return null}};
 const ssSet=(k,v)=>{try{sessionStorage.setItem(k,v)}catch(e){}};
-const LSK={me:'g7all_me',mode:'g7all_mode',names:'g7all_names'};
+const LSK={me:'g7all_me',mode:'g7all_mode',names:'g7all_names',lock:'g7all_lock'};
 const DEF_SET={mode:'same',partial:'sum',special:{},classes:'',order:'國英數自地歷公社'};
 const S={exams:[],sc:{},pins:{},cls:{},meta:{},set:{...DEF_SET},C:{},SE:[],tab:'over',eid:null,key:'T',charts:{},imp:null,msg:'',stu:null,cmpCls:'',me:lsGet(LSK.me,''),modeL:lsGet(LSK.mode,''),loaded:false,en:null};
+const lockC=()=>lsGet(LSK.lock,'');
 const myC=()=>S.me||'';
 const MODE=()=>S.modeL||S.set.mode||'same';
 const spc=c=>(S.set.special||{})[c]||'';
@@ -281,11 +282,11 @@ const TABS=[['over','📊 全年級總覽'],['prog','🏆 校排進步榜'],['cm
 function shell(inner){
   const cl=classList();
   return `${DEMO?'<div class="demo">⚠ 示範模式：尚未設定 Firebase，資料只存在這個分頁、關掉就消失。</div>':''}
-  <div class="top"><h1>七年級校排看板 <small>${VER}</small></h1><label class="note">我的班級：<select onchange="setMe(this.value)"><option value="">（請選擇）</option>${cl.map(c=>`<option ${c===S.me?'selected':''}>${c}</option>`).join('')}</select></label></div>
+  <div class="top"><h1>七年級校排看板 <small>${VER}</small></h1><label class="note">我的班級：<select onchange="setMe(this.value)" ${lockC()&&!isAdmin()?`disabled title="已鎖定為 ${lockC()} 班；需管理員解除"`:''}><option value="">（請選擇）</option>${cl.map(c=>`<option ${c===S.me?'selected':''}>${c}</option>`).join('')}</select></label></div>
   <div class="tabs">${TABS.map(([k,t])=>`<button class="tab ${S.tab===k?'on':''}" data-tab="${k}" onclick="go('${k}')">${t}</button>`).join('')}</div>
   <div class="main" id="main">${inner}</div>`}
 function go(t){S.tab=t;render()}
-function setMe(v){S.me=v;lsSet(LSK.me,v);S.stu=null;S.en=null;render()}
+function setMe(v){if(lockC()&&!isAdmin()&&v!==lockC())return render();S.me=v;lsSet(LSK.me,v);S.stu=null;S.en=null;render()}
 function setMode(v){S.modeL=v;lsSet(LSK.mode,v);render()}
 let _rt=null;
 function schedRender(){clearTimeout(_rt);_rt=setTimeout(()=>{const a=document.activeElement;
@@ -504,13 +505,14 @@ const isAdmin=()=>ssGet('u_admin')==='1';
 const classOK=c=>ssGet('u_c'+c)==='1'||isAdmin();
 function pinBox(who,title){
   const has=!!S.pins[who];
+  if(!has&&who!=='admin')return `<div class="pin box"><h2 style="margin-top:0">${esc(title)}</h2><div class="warn">這個班還沒有 PIN，請聯絡管理員（公子）設定後再使用。</div></div>`;
   return `<div class="pin box"><h2 style="margin-top:0">${esc(title)}</h2>${has?`<div class="note">請輸入 4 位數 PIN</div><input type="password" id="pin1" inputmode="numeric" maxlength="4" size="6" style="font-size:24px;text-align:center" onkeydown="if(event.key==='Enter')pinTry('${who}')"> <button class="btn" onclick="pinTry('${who}')">解鎖</button>`
    :`<div class="note">第一次使用：請設定 4 位數 PIN（之後要改資料時輸入）。</div><div class="row" style="justify-content:center"><input type="password" id="pin1" inputmode="numeric" maxlength="4" size="6" placeholder="PIN" style="font-size:22px;text-align:center"><input type="password" id="pin2" inputmode="numeric" maxlength="4" size="6" placeholder="再輸入一次" style="font-size:22px;text-align:center"></div><button class="btn" onclick="pinSet('${who}')">設定 PIN</button>`}<div id="pinMsg" class="warn" style="margin-top:8px"></div>${who==='admin'&&!has?'<div class="note" style="margin-top:8px">⚠ 管理員請「第一個」設定這組 PIN，否則先設定的人就是管理員。</div>':''}</div>`;
 }
 const pmsg=m=>{const d=$('#pinMsg');if(d)d.textContent=m};
 async function pinSet(who){const a=$('#pin1').value,b=$('#pin2').value;if(!/^\d{4}$/.test(a))return pmsg('請輸入 4 位數字');if(a!==b)return pmsg('兩次輸入不同');
   const h=await sha(pinKey(who,a));await DBX.set('pins/'+who,h);S.pins[who]=h;ssSet('u_'+(who==='admin'?'admin':who),'1');render()}
-async function pinTry(who){const v=$('#pin1').value;if(await sha(pinKey(who,v))===S.pins[who]){ssSet('u_'+who,'1');return render()}
+async function pinTry(who){const v=$('#pin1').value;if(await sha(pinKey(who,v))===S.pins[who]){ssSet('u_'+who,'1');if(/^c\d{3}$/.test(who)){lsSet(LSK.lock,who.slice(1));S.me=who.slice(1);lsSet(LSK.me,S.me)}return render()}
   if(who!=='admin'&&S.pins.admin&&await sha(pinKey('admin',v))===S.pins.admin){ssSet('u_admin','1');return render()}
   pmsg('PIN 錯誤')}
 
@@ -603,7 +605,10 @@ function vAdmin(){
   h+=S.SE.length?`<table><thead><tr><th class="l">考試</th><th>類型</th><th>日期</th><th>科目</th><th>有校排人數</th><th>鎖定</th><th></th></tr></thead><tbody>${S.SE.map(e=>`<tr><td class="l">${esc(e.name)}</td><td>${esc(e.type)}</td><td>${esc(e.date||'')}</td><td>${subjSort(e.subj).map(k=>SN[k]).join('')||'—'}</td><td>${S.C[e.id].N}</td><td><button class="btn gray sm" onclick="lockExam('${e.id}',${e.locked?'false':'true'})">${e.locked?'🔒 已鎖定（點此解鎖）':'🔓 開放登打（點此鎖定）'}</button></td><td><button class="btn red sm" onclick="delExam('${e.id}')">刪除</button></td></tr>`).join('')}</tbody></table>`:'<div class="note">還沒有考試。</div>';
   h+=`<h2>新增考試（統一名稱與科目）</h2><div class="row"><label>名稱：<input type="text" id="nxN" placeholder="例：七上第二次段考" size="18"></label><label>類型：<select id="nxT"><option>段考</option><option>模擬考</option></select></label><label>日期：<input type="date" id="nxD"></label></div><div class="row"><span>科目：</span>${ALLK.map(k=>`<label><input type="checkbox" class="nxS" value="${k}" ${k!=='社'?'checked':''}> ${SN[k]}</label>`).join('')}<button class="btn" onclick="addExam()">新增</button></div><div class="note">七科：國英數自地歷公；五科請取消勾選你不要的科目。段考與模擬考預設分開比較。</div>`;
   h+=`<h2>統一設定</h2><div class="row"><label>缺科同學：<select id="stP"><option value="sum" ${S.set.partial!=='skip'?'selected':''}>依已有科目加總排名（預設）</option><option value="skip" ${S.set.partial==='skip'?'selected':''}>不列入校排</option></select></label><label>預設比較範圍：<select id="stM"><option value="same" ${S.set.mode!=='all'?'selected':''}>只比同類型</option><option value="all" ${S.set.mode==='all'?'selected':''}>全部考試</option></select></label><label>科目順序：<input type="text" id="stO" value="${esc(S.set.order||'')}" size="10" title="國英數自地歷公社"></label></div><div class="row"><label>班級清單（逗號分隔，留空＝701～716）：<input type="text" id="stC" value="${esc(S.set.classes||'')}" size="34" placeholder="701,702,…,716"></label><label>特殊班：<input type="text" id="stS" value="${esc(Object.entries(S.set.special||{}).map(([c,n])=>c+':'+n).join(','))}" size="16" placeholder="709:藝才班"></label><button class="btn gray sm" onclick="saveSet()">儲存設定</button></div><div class="note">進步／退步一律以 10% 為標準（20%＝明顯、30%＝大幅）。各班自己的「我的班級」與「比較範圍」只存在各自的瀏覽器，不影響別班。</div>`;
-  h+=`<h2>各班管理</h2><table style="width:auto"><thead><tr><th>班級</th><th>登打 PIN</th><th>人數</th><th></th></tr></thead><tbody>${classList().map(c=>`<tr><td>${c}</td><td>${S.pins['c'+c]?'已設定':'<span class="note">未設定</span>'}</td><td>${(S.cls['c'+c]||{}).size||'—'}</td><td>${S.pins['c'+c]?`<button class="btn gray sm" onclick="resetPin('${c}')">重設 PIN</button>`:''}</td></tr>`).join('')}</tbody></table><div class="note">老師忘記 PIN：按「重設 PIN」，該班下次進入「登打成績」可重新設定。</div>`;
+  h+=`<h2>各班管理（由你統一設定各班導師 PIN）</h2><div class="row"><button class="btn" onclick="genPins()">🎲 為「未設定」的班自動產生 PIN</button><span class="note">產生後只顯示一次，請立刻複製並私下發給各班導師。</span></div>`;
+  if(S.genList)h+=`<div class="box"><b>剛產生的 PIN（離開此頁後就看不到了）</b><pre id="genList" style="margin:6px 0">${esc(S.genList)}</pre><button class="btn gray sm" onclick="copyText(S.genList,'已複製 PIN 清單')">📋 複製</button> <button class="btn gray sm" onclick="S.genList='';render()">我已記下，關閉</button></div>`;
+  h+=`<div class="row"><textarea id="bulkPin" rows="3" style="min-width:240px" placeholder="一次指定，每行一班，例如：&#10;701:1234&#10;702:5678"></textarea><button class="btn gray" onclick="bulkPins()">套用</button></div>`;
+  h+=`<table style="width:auto"><thead><tr><th>班級</th><th>導師 PIN</th><th>人數</th><th>指定 PIN</th><th></th></tr></thead><tbody>${classList().map(c=>`<tr><td>${c}</td><td>${S.pins['c'+c]?'已設定':'<span class="warn">未設定</span>'}</td><td>${(S.cls['c'+c]||{}).size||'—'}</td><td><input type="text" id="ap${c}" maxlength="4" size="5" inputmode="numeric" placeholder="4位數"> <button class="btn gray sm" onclick="adminSetPin('${c}')">設定</button></td><td>${S.pins['c'+c]?`<button class="btn gray sm" onclick="resetPin('${c}')">清除 PIN</button>`:''}</td></tr>`).join('')}</tbody></table><div class="note">導師無法自己設定 PIN；沒有 PIN 的班無法使用「登打／我的班／個別查詢」。導師忘記 PIN：你重新指定即可。</div>`;
   h+=`<h2>匯入全年級 Excel（同事彙整的檔）</h2><div class="row"><label>匯入到：<select id="imE" onchange="if(S.imp){S.imp.eid=this.value;$('#imBox').innerHTML=impHtml()}">${S.SE.map(e=>`<option value="${e.id}" ${e.id===S.eid?'selected':''}>${esc(e.name)}</option>`).join('')}</select></label><input type="file" id="imF" accept=".xlsx,.xls" onchange="impFile(this)"></div><div id="imBox">${S.imp?impHtml():''}</div><div class="note">分頁名稱需為班級（701～716）；會覆蓋整次考試的所有班級分數。</div>`;
   h+=`<h2>備份與 PIN</h2><div class="row"><button class="btn gray" onclick="backup()">⬇ 下載備份檔 (JSON)</button><label class="btn gray">⬆ 匯入備份<input type="file" accept=".json" hidden onchange="restore(this)"></label><button class="btn gray" onclick="chgAdmin()">更改管理 PIN</button><button class="btn gray" onclick="ssSet('u_admin','0');render()">登出管理</button></div><div class="note">所有班級的資料都在 Firebase；建議每次考試結束後下載一份備份。備份不含 PIN 與姓名。</div><div id="dmsg" class="${S.msg.startsWith('✅')?'ok':'warn'}">${esc(S.msg)}</div>`;
   return h;
@@ -621,7 +626,12 @@ async function delExam(id){
   const e=S.exams.find(x=>x.id===id);if(!confirm(`確定刪除「${e.name}」？所有班級這次考試的分數會一起移除，無法復原。`))return;
   await DBX.del('exams/'+id);await DBX.del('scores/'+id);await DBX.del('meta/'+id);say('✅ 已刪除');
 }
-async function resetPin(c){if(!confirm(c+' 班的登打 PIN 要重設嗎？'))return;await DBX.del('pins/c'+c)}
+async function adminSetPin(c,v){v=v||$('#ap'+c).value.trim();if(!/^\d{4}$/.test(v))return say('PIN 要是 4 位數字');const h=await sha(pinKey('c'+c,v));await DBX.set('pins/c'+c,h);S.pins['c'+c]=h;say('✅ 已設定 '+c+' 班 PIN');render()}
+async function genPins(){const out=[];for(const c of classList()){if(S.pins['c'+c])continue;const v=String(Math.floor(Math.random()*9000)+1000);const h=await sha(pinKey('c'+c,v));await DBX.set('pins/c'+c,h);S.pins['c'+c]=h;out.push(c+':'+v)}
+  if(!out.length)return say('每個班都已經有 PIN 了');S.genList=out.join('\n');say('✅ 已為 '+out.length+' 班產生 PIN');render()}
+async function bulkPins(){const t=$('#bulkPin').value;let n=0,bad=[];for(const l of t.split(/\r?\n/)){const m=l.trim().match(/^(\d{3})\s*[:：,\s]\s*(\d{4})$/);if(!l.trim())continue;if(!m||!classList().includes(m[1])){bad.push(l.trim());continue}const h=await sha(pinKey('c'+m[1],m[2]));await DBX.set('pins/c'+m[1],h);S.pins['c'+m[1]]=h;n++}
+  say((bad.length?'⚠ 有格式不對的行：'+bad.slice(0,3).join('、')+'；':'')+'✅ 已設定 '+n+' 班');render()}
+async function resetPin(c){if(!confirm(c+' 班的 PIN 要清除嗎？清除後該班無法使用，直到你重新指定。'))return;await DBX.del('pins/c'+c)}
 async function chgAdmin(){await DBX.del('pins/admin');S.pins.admin=null;ssSet('u_admin','0');render()}
 async function saveSet(){
   const sp={};$('#stS').value.split(/[,，]/).forEach(x=>{const m=x.trim().match(/^(\d{3})\s*[:：]\s*(.+)$/);if(m)sp[m[1]]=m[2]});
@@ -652,7 +662,7 @@ async function restore(inp){
 /* ================= 啟動 ================= */
 async function boot(){
   try{await initBackend()}catch(e){$('#app').innerHTML='<div class="login"><h1>載入失敗</h1><p>'+esc(e.message)+'</p></div>';return}
-  try{const q=new URLSearchParams(location.search).get('c');if(/^\d{3}$/.test(q||'')){S.me=q;lsSet(LSK.me,q)}}catch(e){}
+  try{const q=new URLSearchParams(location.search).get('c');if(/^\d{3}$/.test(q||'')&&!lockC()){S.me=q;lsSet(LSK.me,q)}if(lockC())S.me=lockC()}catch(e){}
   let first=true;
   DBX.on(raw=>{applyRaw(raw);if(first){first=false;render()}else schedRender()});
 }
@@ -777,7 +787,7 @@ function vCset(){
   const c=myC(),g=gateClass(c,`${c} 班 導師密碼`);if(g)return g;
   const o=csOf(c),ck=(id,v,dis)=>`<input type="checkbox" id="${id}" ${v?'checked':''} ${dis?'disabled':''} onchange="csLink()" style="width:auto">`;
   let h=`<h2>${c} 班 設定</h2>`;
-  h+=`<div class="box"><b>導師 PIN</b>：${S.pins['c'+c]?'已設定':'未設定'}　<button class="btn gray sm" onclick="csChgPin('${c}')">更改 PIN</button><div class="note">這個 PIN 同時保護「登打成績」「我的班」「個別查詢」「各班設定」「成績單」。管理員 PIN 可以解開所有班級。</div></div>`;
+  h+=`<div class="box"><b>導師 PIN</b>：${S.pins['c'+c]?'已設定':'未設定'}　${isAdmin()?'':`<input type="password" id="csOld" inputmode="numeric" maxlength="4" size="5" placeholder="舊 PIN">`}<input type="password" id="csNew" inputmode="numeric" maxlength="4" size="5" placeholder="新 PIN"> <button class="btn gray sm" onclick="csChgPin('${c}')">更改 PIN</button><span id="csPm" class="warn"></span><div class="note">這個 PIN 同時保護「登打成績」「我的班」「個別查詢」「各班設定」「成績單」。管理員 PIN 可以解開所有班級。</div></div>`;
   h+=`<div class="box"><b>成績單：班排／校排要不要印</b>
    <div class="row" style="margin:8px 0 0"><label>${ck('csRc',o.rc)} 印班排名</label><label>${ck('csRs',o.rs)} 印校排名</label></div>
    <div class="row" style="margin:6px 0 0"><label>班排同意名單（座號，逗號分隔；留空＝全班都印）：<input type="text" id="csAg" value="${esc(o.agree)}" size="24" placeholder="例：1,3,5,8"></label></div>
@@ -795,7 +805,9 @@ async function csSave(){
   const o={rc:v('#csRc'),rs:v('#csRs'),agree:$('#csAg').value.trim(),subj:v('#csSubj'),pos:v('#csPos'),cdn:v('#csCdn'),sdn:v('#csSdn'),sp:v('#csSp'),note:$('#csNote').value.trim()};
   await DBX.set('classSet/c'+c,o);S.cs=S.cs||{};S.cs['c'+c]=o;const m=$('#csMsg');if(m)m.textContent='✅ 已儲存 '+c+' 班設定';
 }
-async function csChgPin(c){if(!confirm(c+' 班的 PIN 要重設嗎？重設後請立刻設定新的 PIN。'))return;await DBX.del('pins/c'+c);S.pins['c'+c]=null;ssSet('u_c'+c,'0');render()}
+async function csChgPin(c){const pm=m=>{const d=$('#csPm');if(d)d.textContent=m},nv=$('#csNew').value;if(!/^\d{4}$/.test(nv))return pm('新 PIN 要是 4 位數字');
+  if(!isAdmin()){const ov=$('#csOld').value;if(await sha(pinKey('c'+c,ov))!==S.pins['c'+c])return pm('舊 PIN 不對')}
+  const h=await sha(pinKey('c'+c,nv));await DBX.set('pins/c'+c,h);S.pins['c'+c]=h;pm('');const m=$('#csMsg');if(m)m.textContent='✅ PIN 已更改'}
 
 /* ---- 成績單資料 ---- */
 function cardData(idx,sid,mc){
