@@ -174,7 +174,7 @@ table.st td.n{text-align:left;font-weight:800;white-space:nowrap}table.st td.z{c
 <header>
   <div id="clock">--:--</div>
   <div id="dateTxt"></div>
-  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-02a</span>
+  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-02b</span>
   <nav id="nav"></nav>
 </header>
 <div id="ztBar" style="display:none"></div>
@@ -1471,12 +1471,17 @@ function honorCompute(){const [f,t]=honorRange(),td=todayKey(),R=statCompute(f,t
     if(x.arr>0&&x.late===0&&lv===0&&x.abs===0&&nn===0)A.push(s.key);
     if(x.arr>0&&x.hm===0&&x.hl===0&&x.cm===0&&x.cf===0&&!od.some(tk=>owes(tk,s.key)))H.push(s.key)});
   return {f,t,days:R.days.length,A,H}}
+function honorSet(m){(unlocked?(f=>f()):askPin)(()=>db.ref('kiosk/settings/honor/mode').set(m))}
+function honorDate(p,v){(unlocked?(f=>f()):askPin)(()=>db.ref('kiosk/settings/honor/'+p).set(v))}
+function honorDone(){(unlocked?(f=>f()):askPin)(()=>askYN('榮譽榜結算（'+todayKey().slice(5).replace('-','/')+'）？','記下今天為上次結算日。下次選「從上次結算日起」會從明天開始計算；原始紀錄不受影響。',()=>db.ref('kiosk/settings/honor/last').set(todayKey())))}
 function honorHtml(){const h=settings.honor||{},{f,t,days,A,H}=honorCompute(),both=new Set(A.filter(k=>H.includes(k))),fm=d=>d.slice(5).replace('-','/');
   const nm=L=>L.length?students.filter(s=>L.includes(s.key)).map(s=>(both.has(s.key)?'⭐':'')+esc(s.name)).join('、'):(days?'本區間暫無':'此區間尚無上課紀錄');
   const od=h.last&&(Date.parse(todayKey())-Date.parse(h.last))/864e5>14;
   const card=(ic,ti,L,bg,bd)=>`<div class="sec" style="margin:0;padding:10px 16px;flex:1;min-width:280px;background:${bg};border:2px solid ${bd}"><div style="font-size:16px;color:var(--mut)">${ic} <b style="font-size:20px;color:#333">${ti}</b>　${L.length} 人</div><div style="font-size:20px;font-weight:800;margin-top:4px;line-height:1.5">${nm(L)}</div></div>`;
-  return `<div class="bar" style="gap:10px;align-items:stretch">${card('🏅','全勤守時',A,'#fff9db','#ffe066')}${card('📚','作業勤勉',H,'#ebfbee','#8ce99a')}</div>
-  <div style="margin:-4px 4px 10px;font-size:15px;color:var(--mut)">榮譽榜區間：${fm(f)}～${fm(t)}（${days} 個上課日）${both.size?'　⭐＝兩榜皆入':''}${h.last?'　上次結算：'+fm(h.last):''}${od?'　<b style="color:var(--late)">⚠ 超過 14 天沒結算</b>':''}　<small>區間在「老師」頁設定</small></div>
+  const m=h.mode||'two',hp=f=>unlocked?f():askPin(f);
+  const ctl=`<div style="border:2px dashed #e8a317;border-radius:16px;padding:8px 12px;margin-bottom:8px;background:#fffdf3"><div style="font-size:15px;font-weight:800;color:#b45f06;margin-bottom:6px">🏆 榮譽榜區間　<span style="font-weight:600">只影響下面「全勤守時」「作業勤勉」兩張卡，和上面的「統計起算日」無關</span></div><div class="bar" style="gap:8px;flex-wrap:wrap;margin:0">${HMODES.map(x=>`<button class="chip ${m===x[0]?'on':''}" style="${m===x[0]?'background:#e8a317;border-color:#e8a317;color:#fff':''}" onclick="honorSet('${x[0]}')">${x[1]}</button>`).join('')}</div>${m==='custom'?`<div class="bar" style="gap:8px;margin:8px 0 0"><span>自訂</span><input type="date" class="bellin" value="${esc(h.cf||'')}" onchange="honorDate('cf',this.value)"><span>～</span><input type="date" class="bellin" value="${esc(h.ct||'')}" onchange="honorDate('ct',this.value)"><small class="mut">訖日留空＝到今天</small></div>`:''}${m==='term'?`<div class="mut" style="font-size:14px;margin-top:6px">本學期從 ${esc(h.term||'2026-08-31')} 起算（可在「老師」頁修改學期起日）</div>`:''}<div class="bar" style="gap:10px;margin:8px 0 0;align-items:center"><b>目前：${fm(f)}～${fm(t)}</b><span class="mut">上次結算：${h.last?fm(h.last):'尚未結算'}</span><button class="chip" onclick="honorDone()">✅ 榮譽榜結算</button></div></div>`;
+  return ctl+`<div class="bar" style="gap:10px;align-items:stretch">${card('🏅','全勤守時',A,'#fff9db','#ffe066')}${card('📚','作業勤勉',H,'#ebfbee','#8ce99a')}</div>
+  <div style="margin:-4px 4px 10px;font-size:15px;color:var(--mut)">榮譽榜區間：${fm(f)}～${fm(t)}（${days} 個上課日）${both.size?'　⭐＝兩榜皆入':''}${h.last?'　上次結算：'+fm(h.last):''}${od?'　<b style="color:var(--late)">⚠ 超過 14 天沒結算</b>':''}</div>
   <div style="margin:-6px 4px 10px;font-size:14px;color:var(--mut)">全勤守時＝零遲到、零請假（公假不扣）、零曠課、零無紀錄；作業勤勉＝零缺交、零遲交、零訂正未交、零訂正未過。今天的無紀錄與尚未收畢的作業不計。</div>`}
 function adminHonor(){const A=$('#adminBody');if(!A)return;const h=settings.honor||{},m=h.mode||'two',[f,t]=honorRange(),fm=d=>d.slice(5).replace('-','/');
   const sec=document.createElement('div');sec.className='sec';
