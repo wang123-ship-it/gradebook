@@ -174,7 +174,7 @@ table.st td.n{text-align:left;font-weight:800;white-space:nowrap}table.st td.z{c
 <header>
   <div id="clock">--:--</div>
   <div id="dateTxt"></div>
-  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-02b</span>
+  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-02c</span>
   <nav id="nav"></nav>
 </header>
 <div id="ztBar" style="display:none"></div>
@@ -767,6 +767,10 @@ $('#bk7Img').onclick=()=>{
   sc.onload=go;sc.onerror=()=>toast('圖片元件載入失敗，請改用平板截圖');document.head.appendChild(sc);
 };
 function stOf(tid,k){return (status[tid]||{})[k]}
+/* 有效狀態：已記成「缺交」的作業，事後補了請假（當天或前一天請假），就改算「請假」，不再記缺交（資料不動，補請假被刪掉會自動變回缺交） */
+function stEff(tid,k,r){if(!r)return null;if(r.s!=='miss')return r.s;
+  const t=tasks[tid]?Object.assign({id:tid},tasks[tid]):(String(tid).startsWith('lj_')?{id:tid,due:String(tid).slice(3),virtual:true}:null);
+  return t&&t.due&&excused(t,k)?'leave':'miss'}
 function plannedLv(d,k){return Object.keys(leaves).some(id=>{const l=leaves[id];return l&&l.k===k&&leaveCovers(l,d)})}
 /* ===== 連續曠課提醒 ===== */
 function dayState(d,k){const r=(allAtt[d]||{})[k];if(!r)return plannedLv(d,k)?'lv':'none';if(r.st==='absent')return 'abs';return r.st?'lv':'arr'}
@@ -895,8 +899,9 @@ function statCompute(F,T){
     const r=status[tid][k],x=c[k];if(!x||!r||((checks[tid]||{})[k]&&r.s!=='nw')||r.d<from||r.d>to)return;
     if(tasks[tid]&&tasks[tid].type==='訂正')return;
     if(r.s==='nw'){x.hm+=2;x.hw.push({d:r.d,nm:'聯絡簿（未寫札記，記2次）',s:'miss'});return}
-    if(r.s==='late')x.hl++;else if(r.s==='miss')x.hm++;else if(r.s==='leave')x.hv++;else return;
-    x.hw.push({d:r.d,nm:tasks[tid]?tLabel(tasks[tid]):'聯絡簿',s:r.s});
+    const sv=stEff(tid,k,r);
+    if(sv==='late')x.hl++;else if(sv==='miss')x.hm++;else if(sv==='leave')x.hv++;else return;
+    x.hw.push({d:r.d,nm:(tasks[tid]?tLabel(tasks[tid]):'聯絡簿')+(r.s==='miss'&&sv==='leave'?'（補請假，不計缺交）':''),s:sv});
   }));
   Object.keys(corr).forEach(tid=>{const t=tasks[tid];if(!t)return;Object.keys(corr[tid]||{}).forEach(k=>{const v=corr[tid][k],x=c[k];if(!x||!v||!v.v||v.d<from||v.d>to||skipStu(t,k))return;if(v.v==='n'){x.cm++;x.cw.push({d:v.d,nm:tLabel(t),s:'n'})}else if(v.v==='f'){x.cf++;x.cw.push({d:v.d,nm:tLabel(t),s:'f'})}})});
   Object.keys(c).forEach(k=>{const x=c[k];x.pts=x.hm+x.hl+x.cm+2*x.cf});
@@ -992,7 +997,7 @@ function showHist(){
   const T=Object.keys(tasks).map(id=>Object.assign({id},tasks[id])).filter(t=>t.closed||t.sealed).sort((a,b)=>(b.sealedAt||0)-(a.sealedAt||0));
   const rowH=t=>{
     const ok=students.filter(s=>(checks[t.id]||{})[s.key]);
-    const by=k=>students.filter(s=>{const r=stOf(t.id,s.key);return r&&r.s===k&&!(checks[t.id]||{})[s.key]});
+    const by=k=>students.filter(s=>{const r=stOf(t.id,s.key);return r&&stEff(t.id,s.key,r)===k&&!(checks[t.id]||{})[s.key]});
     const late=by('late'),leave=by('leave'),miss=by('miss'),nwr=students.filter(s=>(stOf(t.id,s.key)||{}).s==='nw');
     const nm=a=>a.map(s=>esc(s.name)).join('、')||'—';
     return `<div class="hrow"><b>${esc(tLabel(t))}</b> <span style="color:var(--mut)">${esc(tNote(t))} 應交 ${(t.due||'').slice(5)}　封存 ${(t.sealedDay||'').slice(5)||'—'}</span>　<button class="chip" style="min-height:40px;padding:4px 14px;font-size:16px" data-unseal="${t.id}">還原</button><br>
@@ -1000,7 +1005,7 @@ function showHist(){
   const G={};T.forEach(t=>(G[t.sealedDay||'0000']=G[t.sealedDay||'0000']||[]).push(t));
   const gk=Object.keys(G).sort().reverse();
   $('#histBody').innerHTML=T.length?`<div class="row" style="margin-bottom:8px"><button class="chip" id="hOpenAll">全部展開</button><button class="chip" id="hCloseAll">全部收合</button><span style="color:var(--mut);font-size:16px">依封存日期分組，點日期展開</span></div>`+gk.map((d,i)=>{
-      const miss=G[d].reduce((n,t)=>n+students.filter(s=>{const x=stOf(t.id,s.key);return x&&x.s==='miss'&&!(checks[t.id]||{})[s.key]}).length,0);
+      const miss=G[d].reduce((n,t)=>n+students.filter(s=>{const x=stOf(t.id,s.key);return x&&stEff(t.id,s.key,x)==='miss'&&!(checks[t.id]||{})[s.key]}).length,0);
       const x=d==='0000'?null:new Date(d+'T00:00:00');
       return `<details class="hgrp" ${i===0?'open':''}><summary><b>${x?(x.getMonth()+1)+'/'+x.getDate()+'（'+WD[x.getDay()]+'）封存':'已收畢（未封存）'}</b>　${G[d].length} 項${miss?`　<span style="color:var(--bad)">缺交 ${miss} 人次</span>`:''}</summary>${G[d].map(rowH).join('')}</details>`}).join(''):'<div class="nodata">還沒有封存的作業</div>';
   if($('#hOpenAll'))$('#hOpenAll').onclick=()=>$('#histBody').querySelectorAll('details').forEach(e=>e.open=true);
@@ -1472,14 +1477,14 @@ function honorCompute(){const [f,t]=honorRange(),td=todayKey(),R=statCompute(f,t
     if(x.arr>0&&x.hm===0&&x.hl===0&&x.cm===0&&x.cf===0&&!od.some(tk=>owes(tk,s.key)))H.push(s.key)});
   return {f,t,days:R.days.length,A,H}}
 function honorSet(m){(unlocked?(f=>f()):askPin)(()=>db.ref('kiosk/settings/honor/mode').set(m))}
-function honorDate(p,v){(unlocked?(f=>f()):askPin)(()=>db.ref('kiosk/settings/honor/'+p).set(v))}
+function honorApply(){const f=$('#hcF').value,t=$('#hcT').value;if(!f)return toast('請先選起日');if(t&&t<f)return toast('訖日不能早於起日');(unlocked?(g=>g()):askPin)(()=>{db.ref('kiosk/settings/honor').update({mode:'custom',cf:f,ct:t||null});toast('已套用榮譽榜區間')})}
 function honorDone(){(unlocked?(f=>f()):askPin)(()=>askYN('榮譽榜結算（'+todayKey().slice(5).replace('-','/')+'）？','記下今天為上次結算日。下次選「從上次結算日起」會從明天開始計算；原始紀錄不受影響。',()=>db.ref('kiosk/settings/honor/last').set(todayKey())))}
 function honorHtml(){const h=settings.honor||{},{f,t,days,A,H}=honorCompute(),both=new Set(A.filter(k=>H.includes(k))),fm=d=>d.slice(5).replace('-','/');
   const nm=L=>L.length?students.filter(s=>L.includes(s.key)).map(s=>(both.has(s.key)?'⭐':'')+esc(s.name)).join('、'):(days?'本區間暫無':'此區間尚無上課紀錄');
   const od=h.last&&(Date.parse(todayKey())-Date.parse(h.last))/864e5>14;
   const card=(ic,ti,L,bg,bd)=>`<div class="sec" style="margin:0;padding:10px 16px;flex:1;min-width:280px;background:${bg};border:2px solid ${bd}"><div style="font-size:16px;color:var(--mut)">${ic} <b style="font-size:20px;color:#333">${ti}</b>　${L.length} 人</div><div style="font-size:20px;font-weight:800;margin-top:4px;line-height:1.5">${nm(L)}</div></div>`;
   const m=h.mode||'two',hp=f=>unlocked?f():askPin(f);
-  const ctl=`<div style="border:2px dashed #e8a317;border-radius:16px;padding:8px 12px;margin-bottom:8px;background:#fffdf3"><div style="font-size:15px;font-weight:800;color:#b45f06;margin-bottom:6px">🏆 榮譽榜區間　<span style="font-weight:600">只影響下面「全勤守時」「作業勤勉」兩張卡，和上面的「統計起算日」無關</span></div><div class="bar" style="gap:8px;flex-wrap:wrap;margin:0">${HMODES.map(x=>`<button class="chip ${m===x[0]?'on':''}" style="${m===x[0]?'background:#e8a317;border-color:#e8a317;color:#fff':''}" onclick="honorSet('${x[0]}')">${x[1]}</button>`).join('')}</div>${m==='custom'?`<div class="bar" style="gap:8px;margin:8px 0 0"><span>自訂</span><input type="date" class="bellin" value="${esc(h.cf||'')}" onchange="honorDate('cf',this.value)"><span>～</span><input type="date" class="bellin" value="${esc(h.ct||'')}" onchange="honorDate('ct',this.value)"><small class="mut">訖日留空＝到今天</small></div>`:''}${m==='term'?`<div class="mut" style="font-size:14px;margin-top:6px">本學期從 ${esc(h.term||'2026-08-31')} 起算（可在「老師」頁修改學期起日）</div>`:''}<div class="bar" style="gap:10px;margin:8px 0 0;align-items:center"><b>目前：${fm(f)}～${fm(t)}</b><span class="mut">上次結算：${h.last?fm(h.last):'尚未結算'}</span><button class="chip" onclick="honorDone()">✅ 榮譽榜結算</button></div></div>`;
+  const ctl=`<div style="border:2px dashed #e8a317;border-radius:16px;padding:8px 12px;margin-bottom:8px;background:#fffdf3"><div style="font-size:15px;font-weight:800;color:#b45f06;margin-bottom:6px">🏆 榮譽榜區間　<span style="font-weight:600">只影響下面「全勤守時」「作業勤勉」兩張卡，和上面的「統計起算日」無關</span></div><div class="bar" style="gap:8px;flex-wrap:wrap;margin:0">${HMODES.map(x=>`<button class="chip ${m===x[0]?'on':''}" style="${m===x[0]?'background:#e8a317;border-color:#e8a317;color:#fff':''}" onclick="honorSet('${x[0]}')">${x[1]}</button>`).join('')}</div>${m==='custom'?`<div class="bar" style="gap:8px;margin:8px 0 0"><span>自訂</span><input type="date" class="bellin" id="hcF" value="${esc(h.cf||'')}"><span>～</span><input type="date" class="bellin" id="hcT" value="${esc(h.ct||'')}"><button class="chip" style="background:#e8a317;border-color:#e8a317;color:#fff" onclick="honorApply()">✔ 套用</button><small class="mut">訖日留空＝到今天；按「套用」才會生效</small></div>`:''}${m==='term'?`<div class="mut" style="font-size:14px;margin-top:6px">本學期從 ${esc(h.term||'2026-08-31')} 起算（可在「老師」頁修改學期起日）</div>`:''}<div class="bar" style="gap:10px;margin:8px 0 0;align-items:center"><b>目前：${fm(f)}～${fm(t)}</b><span class="mut">上次結算：${h.last?fm(h.last):'尚未結算'}</span><button class="chip" onclick="honorDone()">✅ 榮譽榜結算</button></div></div>`;
   return ctl+`<div class="bar" style="gap:10px;align-items:stretch">${card('🏅','全勤守時',A,'#fff9db','#ffe066')}${card('📚','作業勤勉',H,'#ebfbee','#8ce99a')}</div>
   <div style="margin:-4px 4px 10px;font-size:15px;color:var(--mut)">榮譽榜區間：${fm(f)}～${fm(t)}（${days} 個上課日）${both.size?'　⭐＝兩榜皆入':''}${h.last?'　上次結算：'+fm(h.last):''}${od?'　<b style="color:var(--late)">⚠ 超過 14 天沒結算</b>':''}</div>
   <div style="margin:-6px 4px 10px;font-size:14px;color:var(--mut)">全勤守時＝零遲到、零請假（公假不扣）、零曠課、零無紀錄；作業勤勉＝零缺交、零遲交、零訂正未交、零訂正未過。今天的無紀錄與尚未收畢的作業不計。</div>`}
