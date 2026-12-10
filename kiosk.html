@@ -174,7 +174,7 @@ table.st td.n{text-align:left;font-weight:800;white-space:nowrap}table.st td.z{c
 <header>
   <div id="clock">--:--</div>
   <div id="dateTxt"></div>
-  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-03a</span>
+  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-03c</span>
   <nav id="nav"></nav>
 </header>
 <div id="ztBar" style="display:none"></div>
@@ -1538,8 +1538,9 @@ function ordCompute(){
 function ordCard(){
   const o=ordCompute(),fm=d=>d.slice(5).replace('-','/'),D=new Set(o.dia);
   const body=o.days.length?(o.star.length?students.filter(s=>o.star.includes(s.key)).map(s=>(D.has(s.key)?'💎':'')+esc(s.name)).join('、'):'本週暫無'):'本週尚未匯入秩序資料';
-  return {html:`<div class="sec" style="margin:0;padding:10px 16px;flex:1;min-width:280px;background:#f3f0ff;border:2px solid #b197fc"><div style="font-size:16px;color:var(--mut)">🌟 <b style="font-size:20px;color:#333">本週秩序優良</b>　${o.days.length?o.star.length+' 人':''}</div><div style="font-size:20px;font-weight:800;margin-top:4px;line-height:1.5">${body}</div></div>`,
-    note:o.days.length?`<div style="margin:-4px 4px 10px;font-size:15px;color:var(--mut)">秩序區間：${fm(o.days[0])}～${fm(o.days[o.days.length-1])}（已匯入 ${o.days.length} 天${o.prev?'；本週還沒匯入，顯示上週':''}）　🌟＝這段期間沒有被罰尊重句　💎＝每天都幾乎沒被登記（只給榮譽）</div>`:''};
+  const rng=o.days.length?`秩序區間：${fm(o.days[0])}～${fm(o.days[o.days.length-1])}（已匯入 ${o.days.length} 天${o.prev?'；本週還沒匯入，顯示上週':''}）`:'';
+  return {html:`<div class="sec" style="margin:0;padding:10px 16px;flex:1;min-width:280px;background:#f3f0ff;border:2px solid #b197fc"><div style="font-size:16px;color:var(--mut)">🌟 <b style="font-size:20px;color:#333">自律守序</b>　${o.days.length?o.star.length+' 人':''}</div><div style="font-size:20px;font-weight:800;margin-top:4px;line-height:1.5">${body}</div>${rng?`<div style="margin-top:6px;font-size:14px;font-weight:700;color:#5f3dc4">${rng}</div>`:''}</div>`,
+    note:o.days.length?`<div style="margin:-4px 4px 10px;font-size:15px;color:var(--mut)">🌟 自律守序＝這段期間沒有被罰尊重句　💎＝每節最多 1 位委員登記（安靜模範）</div>`:''};
 }
 function ordDate(v){v=String(v).trim();const p=v.split(/[-\/.]/).map(Number);if(p.some(isNaN))return '';let y,m,d;
   if(p.length===3){[y,m,d]=p;if(y<1911)y+=1911}else if(p.length===2){y=+todayKey().slice(0,4);[m,d]=p}else return '';
@@ -1579,7 +1580,9 @@ function adminOrder(){const A=$('#adminBody');if(!A)return;
   <div style="font-weight:800;margin:12px 0 4px">👀 本週待觀察（僅老師可見）</div>
   <div>${o.days.length?(o.watch.length?o.watch.map(w=>`<div>${esc(nmOf(w.no))}　<span class="mut">${fm(w.d)} ${esc(w.t)}</span></div>`).join(''):'<span class="mut">本週沒有</span>'):'<span class="mut">本週尚未匯入</span>'}</div>
   <div style="font-weight:800;margin:12px 0 4px">📝 委員漏登加權分（僅老師可見）</div>
-  ${o.days.length?`<table style="width:auto"><thead><tr><th>委員</th>${o.days.map(d=>`<th>${fm(d)}</th>`).join('')}<th>本週合計</th></tr></thead><tbody>${o.mems.map(no=>{const m=o.miss[no]||{};let sum=0;return `<tr><td>${esc(nmOf(no))}</td>${o.days.map(d=>{const v=m[d];if(v!=null)sum+=v;return `<td>${v==null?'—':v}</td>`}).join('')}<td><b>${Math.round(sum*100)/100}</b></td></tr>`}).join('')}</tbody></table><div class="mut" style="font-size:14px;margin-top:4px">「—」＝當天沒有資料（缺席或未匯入），不是零分。</div>`:'<span class="mut">本週尚未匯入</span>'}`;
+  ${o.days.length?(()=>{const rows=o.mems.map(no=>{const m=o.miss[no]||{};let sum=0;o.days.forEach(d=>{if(m[d]!=null)sum+=m[d]});return {no,m,sum:Math.round(sum*100)/100}}),top=Math.max(0,...rows.map(r=>r.sum));
+    return `<style>.ordT{border-collapse:separate;border-spacing:0;border:1px solid #d9d4c7;border-radius:12px;overflow:hidden;font-size:18px;min-width:420px}.ordT th{background:#eef2ff;color:#364fc7;font-weight:800;padding:8px 16px;text-align:center;border-bottom:2px solid #c5d0fa}.ordT th:first-child,.ordT td:first-child{text-align:left}.ordT td{padding:8px 16px;text-align:center;border-bottom:1px solid #eee9dc}.ordT tr:nth-child(even) td{background:#faf8f2}.ordT tr:last-child td{border-bottom:0}.ordT .z{color:#aaa}.ordT .na{color:#ccc}.ordT .sm{font-weight:800}.ordT .hi{display:inline-block;min-width:44px;padding:2px 10px;border-radius:999px;background:#ffe3e3;color:#c92a2a;font-weight:800}.ordT .lo{display:inline-block;min-width:44px;padding:2px 10px;border-radius:999px;background:#ebfbee;color:#2b8a3e;font-weight:800}</style>
+    <table class="ordT"><thead><tr><th>委員</th>${o.days.map(d=>`<th>${fm(d)}</th>`).join('')}<th>本週合計</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${r.no}</b> ${esc((students.find(x=>x.no===r.no)||{}).name||'')}</td>${o.days.map(d=>{const v=r.m[d];return v==null?'<td class="na">—</td>':`<td class="${v===0?'z':''}">${v}</td>`}).join('')}<td><span class="${r.sum===top&&top>0?'hi':r.sum===0?'lo':'sm'}">${r.sum}</span></td></tr>`).join('')}</tbody></table><div class="mut" style="font-size:14px;margin-top:6px">「—」＝當天沒有資料（缺席或未匯入），不是零分。紅色＝本週合計最高（漏登最多），綠色＝全週零漏登。</div>`})():'<span class="mut">本週尚未匯入</span>'}`;
   A.prepend(sec);
   $('#ordTx').oninput=e=>ordDraft=e.target.value;
   $('#ordMemOk').onclick=()=>{const a=$('#ordMem').value.split(/[,，、\s]+/).map(Number).filter(n=>n>0);if(!a.length)return toast('請輸入座號');db.ref('kiosk/order/_cfg/mem').set(a);toast('已更新委員名單')};
