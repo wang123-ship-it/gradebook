@@ -174,7 +174,7 @@ table.st td.n{text-align:left;font-weight:800;white-space:nowrap}table.st td.z{c
 <header>
   <div id="clock">--:--</div>
   <div id="dateTxt"></div>
-  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-03c</span>
+  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-03d</span>
   <nav id="nav"></nav>
 </header>
 <div id="ztBar" style="display:none"></div>
@@ -886,7 +886,7 @@ function statRange(){
 }
 function statCompute(F,T){
   const [from,to]=F?[F,T]:statRange(),td=todayKey(),c={};
-  students.forEach(s=>c[s.key]={arr:0,late:0,leave:0,pub:0,none:0,hl:0,hm:0,hv:0,pend:0,cp:0,cm:0,cf:0,pts:0,abs:0,dAbs:[],cw:[],dLate:[],dNone:[],dLeave:[],hw:[]});
+  students.forEach(s=>c[s.key]={arr:0,late:0,leave:0,pub:0,none:0,hl:0,hm:0,hv:0,pend:0,pl:[],cp:0,cm:0,cf:0,pts:0,abs:0,dAbs:[],cw:[],dLate:[],dNone:[],dLeave:[],hw:[]});
   const days=Object.keys(allAtt).filter(d=>d>=from&&d<=to&&Object.values(allAtt[d]||{}).filter(r=>r&&!r.st).length>=3).sort();
   days.forEach(d=>students.forEach(s=>{
     const r=(allAtt[d]||{})[s.key],x=c[s.key];
@@ -905,7 +905,7 @@ function statCompute(F,T){
   }));
   Object.keys(corr).forEach(tid=>{const t=tasks[tid];if(!t)return;Object.keys(corr[tid]||{}).forEach(k=>{const v=corr[tid][k],x=c[k];if(!x||!v||!v.v||v.d<from||v.d>to||skipStu(t,k))return;if(v.v==='n'){x.cm++;x.cw.push({d:v.d,nm:tLabel(t),s:'n'})}else if(v.v==='f'){x.cf++;x.cw.push({d:v.d,nm:tLabel(t),s:'f'})}})});
   Object.keys(c).forEach(k=>{const x=c[k];x.pts=x.hm+x.hl+x.cm+2*x.cf});
-  if(to>=td)openTasks().filter(t=>t.due&&t.due<=td).forEach(t=>students.forEach(s=>{const x=c[s.key];if(owes(t,s.key)){x.pend++}else if(!skipStu(t,s.key)&&excused(t,s.key)&&!(checks[t.id]||{})[s.key]&&!stOf(t.id,s.key)){x.hv++;x.hw.push({d:t.due,nm:(t.virtual?'聯絡簿':tLabel(t))+(leaveWhy(t.due,s.key)==='prev'?'（昨日請假）':''),s:'leave'})}}));
+  if(to>=td)openTasks().filter(t=>t.due&&t.due<=td).forEach(t=>students.forEach(s=>{const x=c[s.key];if(owes(t,s.key)){x.pend++;x.pl.push({d:t.due,nm:(t.virtual?'聯絡簿':tLabel(t))})}else if(!skipStu(t,s.key)&&excused(t,s.key)&&!(checks[t.id]||{})[s.key]&&!stOf(t.id,s.key)){x.hv++;x.hw.push({d:t.due,nm:(t.virtual?'聯絡簿':tLabel(t))+(leaveWhy(t.due,s.key)==='prev'?'（昨日請假）':''),s:'leave'})}}));
   return {c,days,from,to};
 }
 const SMODES=[['today','今日'],['d3','近3日'],['week','本週'],['month','本月'],['since','自起算日'],['all','全部']];
@@ -938,7 +938,7 @@ function renderStat(){
     ${[['no','座號'],['pts','記點多→少'],['miss','缺交多→少'],['hl','遲交多→少'],['late','遲到多→少'],['none','無紀錄多→少']].map(x=>`<button class="chip ${statSort===x[0]?'on':''}" data-so="${x[0]}">${x[1]}</button>`).join('')}
     <span style="font-size:15px;color:var(--mut)">點任一列看明細</span><button class="btn gray" id="stCsv" style="margin-left:auto">匯出 CSV</button></div>
   <table class="st"><thead><tr><th rowspan="2">座號</th><th rowspan="2">姓名</th><th colspan="4" class="hwh top">📚 作業</th><th colspan="2" class="crh top">✏️ 訂正</th><th colspan="6" class="atth top">🕖 出缺勤</th><th rowspan="2" class="pth">⭐ 記點</th></tr>
-  <tr><th class="hwh bl">待處理</th><th class="hwh">遲交</th><th class="hwh">缺交</th><th class="hwh">請假</th><th class="crh bl">未交</th><th class="crh">未過</th><th class="atth bl">到校</th><th class="atth">遲到</th><th class="atth">請假</th><th class="atth">公假</th><th class="atth">曠課</th><th class="atth">無紀錄</th></tr></thead><tbody>
+  <tr><th class="hwh bl" title="已到期、還沒交，也還沒標缺交或請假的作業">待處理</th><th class="hwh">遲交</th><th class="hwh">缺交</th><th class="hwh">請假</th><th class="crh bl">未交</th><th class="crh">未過</th><th class="atth bl">到校</th><th class="atth">遲到</th><th class="atth">請假</th><th class="atth">公假</th><th class="atth">曠課</th><th class="atth">無紀錄</th></tr></thead><tbody>
   ${L.map(s=>{const x=c[s.key];return `<tr data-det="${s.key}" style="cursor:pointer"><td class="z">${s.no}</td><td class="n">${esc(s.name)}</td>${cell(x.pend,'w','hwc bl')}${cell(x.hl,'w','hwc')}${cell(x.hm,'r','hwc')}${cell(x.hv,'w','hwc')}${cell(x.cm,'w','crc bl')}${cell(x.cf,'r','crc')}${cell(x.arr,'','attc bl')}${cell(x.late,'w','attc')}${cell(x.leave,'w','attc')}${cell(x.pub,'w','attc')}${cell(x.abs,'r','attc')}${cell(x.none,'r','attc')}${cell(x.pts,'r','ptc')}</tr>`}).join('')}
   </tbody></table>
   <div style="margin-top:8px;font-size:15px;color:var(--mut)">「無紀錄」＝到校日（當天至少 3 人報到）卻沒有報到、也沒登記請假／公假的次數；遇到停課日若有人報到，可能會多算，請以明細為準。</div>${corrMatrixHtml()}${leaveReportHtml()}`;
@@ -984,6 +984,7 @@ function showDet(k,x){
   const lst=(t,a)=>`<div><b>${t}（${a.length}）</b>：${a.length?a.map(esc).join('、'):'—'}</div>`;
   $('#detT').textContent=s.name+'（'+s.no+'號）　'+rangeLabel();
   $('#detBody').innerHTML=lst('遲到',x.dLate)+lst('請假／公假',x.dLeave)+lst('🚫 曠課',x.dAbs)+lst('無紀錄（疑似缺席）',x.dNone)+
+    lst('⏳ 待處理（還沒交、也還沒標缺交／請假）',(x.pl||[]).map(h=>h.d.slice(5)+' '+h.nm))+
     lst('作業遲交（補交）',x.hw.filter(h=>h.s==='late').map(h=>h.d.slice(5)+' '+h.nm))+
     lst('作業缺交',x.hw.filter(h=>h.s==='miss').map(h=>h.d.slice(5)+' '+h.nm))+
     lst('作業請假',x.hw.filter(h=>h.s==='leave').map(h=>h.d.slice(5)+' '+h.nm))+
