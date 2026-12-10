@@ -174,7 +174,7 @@ table.st td.n{text-align:left;font-weight:800;white-space:nowrap}table.st td.z{c
 <header>
   <div id="clock">--:--</div>
   <div id="dateTxt"></div>
-  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-02c</span>
+  <span id="sync" title="連線狀態"></span><span id="ver" style="font-size:12px;color:var(--mut);writing-mode:horizontal-tb">v12-03a</span>
   <nav id="nav"></nav>
 </header>
 <div id="ztBar" style="display:none"></div>
@@ -1184,7 +1184,7 @@ function renderAdmin(){
   $('#noteAdd').onclick=()=>{const v=$('#noteNew').value.trim();if(!v)return;const a=noteList();if(!a.includes(v))a.push(v);saveNotes(a)};
   $('#noteReset').onclick=function(){if(this.dataset.a){settings.notes=null;db.ref('kiosk/settings/notes').remove();renderAdmin()}else{this.dataset.a=1;this.textContent='再按一次確認'}};
   A.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>openMk(b.dataset.mk));
-  adminTT();adminExempt();adminRounds();adminPast();adminFin();adminHol();adminExam();adminBB();adminHonor();
+  adminTT();adminExempt();adminRounds();adminPast();adminFin();adminHol();adminExam();adminBB();adminOrder();adminHonor();
   $('#histBtn').onclick=showHist;
   $('#chgPin').onclick=()=>askPin(null,'change');
   $('#lock').onclick=()=>{unlocked=false;showTab('checkin')};
@@ -1485,9 +1485,9 @@ function honorHtml(){const h=settings.honor||{},{f,t,days,A,H}=honorCompute(),bo
   const card=(ic,ti,L,bg,bd)=>`<div class="sec" style="margin:0;padding:10px 16px;flex:1;min-width:280px;background:${bg};border:2px solid ${bd}"><div style="font-size:16px;color:var(--mut)">${ic} <b style="font-size:20px;color:#333">${ti}</b>　${L.length} 人</div><div style="font-size:20px;font-weight:800;margin-top:4px;line-height:1.5">${nm(L)}</div></div>`;
   const m=h.mode||'two',hp=f=>unlocked?f():askPin(f);
   const ctl=`<div style="border:2px dashed #e8a317;border-radius:16px;padding:8px 12px;margin-bottom:8px;background:#fffdf3"><div style="font-size:15px;font-weight:800;color:#b45f06;margin-bottom:6px">🏆 榮譽榜區間　<span style="font-weight:600">只影響下面「全勤守時」「作業勤勉」兩張卡，和上面的「統計起算日」無關</span></div><div class="bar" style="gap:8px;flex-wrap:wrap;margin:0">${HMODES.map(x=>`<button class="chip ${m===x[0]?'on':''}" style="${m===x[0]?'background:#e8a317;border-color:#e8a317;color:#fff':''}" onclick="honorSet('${x[0]}')">${x[1]}</button>`).join('')}</div>${m==='custom'?`<div class="bar" style="gap:8px;margin:8px 0 0"><span>自訂</span><input type="date" class="bellin" id="hcF" value="${esc(h.cf||'')}"><span>～</span><input type="date" class="bellin" id="hcT" value="${esc(h.ct||'')}"><button class="chip" style="background:#e8a317;border-color:#e8a317;color:#fff" onclick="honorApply()">✔ 套用</button><small class="mut">訖日留空＝到今天；按「套用」才會生效</small></div>`:''}${m==='term'?`<div class="mut" style="font-size:14px;margin-top:6px">本學期從 ${esc(h.term||'2026-08-31')} 起算（可在「老師」頁修改學期起日）</div>`:''}<div class="bar" style="gap:10px;margin:8px 0 0;align-items:center"><b>目前：${fm(f)}～${fm(t)}</b><span class="mut">上次結算：${h.last?fm(h.last):'尚未結算'}</span><button class="chip" onclick="honorDone()">✅ 榮譽榜結算</button></div></div>`;
-  return ctl+`<div class="bar" style="gap:10px;align-items:stretch">${card('🏅','全勤守時',A,'#fff9db','#ffe066')}${card('📚','作業勤勉',H,'#ebfbee','#8ce99a')}</div>
+  return ctl+`<div class="bar" style="gap:10px;align-items:stretch">${card('🏅','全勤守時',A,'#fff9db','#ffe066')}${card('📚','作業勤勉',H,'#ebfbee','#8ce99a')}${ordCard().html}</div>
   <div style="margin:-4px 4px 10px;font-size:15px;color:var(--mut)">榮譽榜區間：${fm(f)}～${fm(t)}（${days} 個上課日）${both.size?'　⭐＝兩榜皆入':''}${h.last?'　上次結算：'+fm(h.last):''}${od?'　<b style="color:var(--late)">⚠ 超過 14 天沒結算</b>':''}</div>
-  <div style="margin:-6px 4px 10px;font-size:14px;color:var(--mut)">全勤守時＝零遲到、零請假（公假不扣）、零曠課、零無紀錄；作業勤勉＝零缺交、零遲交、零訂正未交、零訂正未過。今天的無紀錄與尚未收畢的作業不計。</div>`}
+  ${ordCard().note}<div style="margin:-6px 4px 10px;font-size:14px;color:var(--mut)">全勤守時＝零遲到、零請假（公假不扣）、零曠課、零無紀錄；作業勤勉＝零缺交、零遲交、零訂正未交、零訂正未過。今天的無紀錄與尚未收畢的作業不計。</div>`}
 function adminHonor(){const A=$('#adminBody');if(!A)return;const h=settings.honor||{},m=h.mode||'two',[f,t]=honorRange(),fm=d=>d.slice(5).replace('-','/');
   const sec=document.createElement('div');sec.className='sec';
   sec.innerHTML=`<h3>🏆 榮譽榜區間<small style="font-size:16px;color:var(--mut);font-weight:600;margin-left:8px">決定統計頁「全勤守時」「作業勤勉」要算哪一段（不影響統計表的起算日）</small></h3>
@@ -1501,6 +1501,98 @@ function adminHonor(){const A=$('#adminBody');if(!A)return;const h=settings.hono
   sec.querySelectorAll('[data-hm]').forEach(b=>b.onclick=()=>R('mode').set(b.dataset.hm));
   $('#hCF').onchange=e=>R('cf').set(e.target.value);$('#hCT').onchange=e=>R('ct').set(e.target.value);$('#hTM').onchange=e=>R('term').set(e.target.value);
   $('#hDone').onclick=()=>askYN('榮譽榜結算（'+todayKey().slice(5).replace('-','/')+'）？','記下今天為上次結算日。下次選「從上次結算日起」會從明天開始計算；原始紀錄不受影響。',()=>R('last').set(todayKey()))}
+
+/* ===== 秩序榮譽榜與待觀察 v12-03a（需求 #1）===== */
+const ORD_START='2026-12-07',ORD_MEM=[4,9,23,26,27];
+let orders={},ordDraft='';
+db.ref('kiosk/order').on('value',s=>{orders=s.val()||{};if(curTab==='stat')renderStat();if(unlocked&&curTab==='admin'&&!(document.activeElement&&document.activeElement.id==='ordTx'))renderAdmin()});
+const ordNums=o=>o?(Array.isArray(o)?o:Object.values(o)).map(Number).filter(n=>n>0):[];
+const ordKey=n=>'s'+n,ordNo=k=>+String(k).slice(1);
+function ordMembers(){const c=(orders._cfg||{}).mem;const a=ordNums(c);return a.length?a:ORD_MEM}
+function ordWeekMon(d){const x=new Date(d+'T00:00:00');x.setDate(x.getDate()-((x.getDay()+6)%7));return ymd(x)}
+function ordDays(){
+  const all=Object.keys(orders).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&k>=ORD_START).sort();
+  if(!all.length)return {days:[],prev:false,mon:''};
+  let mon=ordWeekMon(todayKey()),prev=false;
+  let fri=(()=>{const x=new Date(mon+'T00:00:00');x.setDate(x.getDate()+4);return ymd(x)})();
+  let ds=all.filter(k=>k>=mon&&k<=fri);
+  if(!ds.length){mon=ordWeekMon(all[all.length-1]);prev=true;const x=new Date(mon+'T00:00:00');x.setDate(x.getDate()+4);fri=ymd(x);ds=all.filter(k=>k>=mon&&k<=fri)}
+  return {days:ds,prev,mon};
+}
+/* 每天、每位同學的判定：到場委員人數 n（≥5 用五人表，其餘用四人表）、是否為委員 */
+function ordJudge(dayRec,no,mems){
+  const n=ordNums(dayRec.pres).length,isM=(ordNums(dayRec.mem).length?ordNums(dayRec.mem):mems).includes(no);
+  const penT=n>=5?(isM?2:3):(isM?1:2),diaMax=isM?0:1;
+  const mx=+((dayRec.mx||{})[ordKey(no)]||0),pen=!!((dayRec.pen||{})[ordKey(no)])||mx>=penT;
+  return {pen,dia:mx<=diaMax,mx};
+}
+function ordCompute(){
+  const {days,prev}=ordDays(),mems=ordMembers(),star=[],dia=[],watch=[],miss={};
+  if(!days.length)return {days,prev,star,dia,watch,miss,mems};
+  students.forEach(s=>{let ok=true,dm=true;days.forEach(d=>{const j=ordJudge(orders[d],s.no,mems);if(j.pen)ok=false;if(!j.dia)dm=false});
+    if(ok){star.push(s.key);if(dm)dia.push(s.key)}});
+  days.forEach(d=>{const r=orders[d];Object.keys(r.watch||{}).forEach(k=>watch.push({no:ordNo(k),d,t:r.watch[k]}));
+    Object.keys(r.miss||{}).forEach(k=>{const no=ordNo(k);(miss[no]=miss[no]||{})[d]=+r.miss[k]||0})});
+  return {days,prev,star,dia,watch,miss,mems};
+}
+function ordCard(){
+  const o=ordCompute(),fm=d=>d.slice(5).replace('-','/'),D=new Set(o.dia);
+  const body=o.days.length?(o.star.length?students.filter(s=>o.star.includes(s.key)).map(s=>(D.has(s.key)?'💎':'')+esc(s.name)).join('、'):'本週暫無'):'本週尚未匯入秩序資料';
+  return {html:`<div class="sec" style="margin:0;padding:10px 16px;flex:1;min-width:280px;background:#f3f0ff;border:2px solid #b197fc"><div style="font-size:16px;color:var(--mut)">🌟 <b style="font-size:20px;color:#333">本週秩序優良</b>　${o.days.length?o.star.length+' 人':''}</div><div style="font-size:20px;font-weight:800;margin-top:4px;line-height:1.5">${body}</div></div>`,
+    note:o.days.length?`<div style="margin:-4px 4px 10px;font-size:15px;color:var(--mut)">秩序區間：${fm(o.days[0])}～${fm(o.days[o.days.length-1])}（已匯入 ${o.days.length} 天${o.prev?'；本週還沒匯入，顯示上週':''}）　🌟＝這段期間沒有被罰尊重句　💎＝每天都幾乎沒被登記（只給榮譽）</div>`:''};
+}
+function ordDate(v){v=String(v).trim();const p=v.split(/[-\/.]/).map(Number);if(p.some(isNaN))return '';let y,m,d;
+  if(p.length===3){[y,m,d]=p;if(y<1911)y+=1911}else if(p.length===2){y=+todayKey().slice(0,4);[m,d]=p}else return '';
+  if(m<1||m>12||d<1||d>31)return '';return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
+function ordParse(tx){
+  const out=[],err=[];let cur=null;
+  tx.split(/\r?\n/).forEach(raw=>{
+    const l=raw.trim().replace(/[：]/g,':').replace(/[，、；;]/g,',').replace(/\s+/g,' ');if(!l||l[0]==='#')return;
+    const m=l.match(/^(日期|到場委員|委員|被罰|最多登記|待觀察|漏登)\s*:?\s*(.*)$/);
+    if(!m){err.push('看不懂：'+raw.trim().slice(0,30));return}
+    const k=m[1],v=m[2].trim();
+    if(k==='日期'){const d=ordDate(v);if(!d){err.push('日期格式不對：'+v);cur=null;return}if(d<ORD_START)err.push(d+' 早於起算日 '+ORD_START+'（仍會存，但不計入）');cur={date:d,pres:null,mem:null,pen:{},mx:{},watch:{},miss:{}};out.push(cur);return}
+    if(!cur){err.push('「'+k+'」前面要先有「日期」');return}
+    const nums=()=>v.split(/[,\s]+/).map(Number).filter(n=>n>0);
+    const pairs=()=>v.split(',').map(x=>x.trim()).filter(Boolean).map(x=>{const q=x.match(/^(\d+)\s*:?\s*(.*)$/);return q?[+q[1],q[2].trim()]:null});
+    if(k==='到場委員'){cur.pres=nums();return}
+    if(k==='委員'){cur.mem=nums();return}
+    pairs().forEach(p=>{if(!p){err.push(k+' 有看不懂的項目');return}const [no,val]=p;
+      if(k==='被罰')cur.pen[ordKey(no)]=+val||1;
+      else if(k==='最多登記')cur.mx[ordKey(no)]=+val||0;
+      else if(k==='漏登')cur.miss[ordKey(no)]=+val||0;
+      else if(k==='待觀察'){const o=ordKey(no);cur.watch[o]=cur.watch[o]?cur.watch[o]+'、'+val:(val||'有')}});
+  });
+  out.forEach(r=>{if(!r.pres||!r.pres.length)err.push(r.date+' 缺少「到場委員」')});
+  return {out,err};
+}
+function adminOrder(){const A=$('#adminBody');if(!A)return;
+  const o=ordCompute(),fm=d=>d.slice(5).replace('-','/'),nmOf=no=>{const s=students.find(x=>x.no===no);return no+(s?' '+s.name:'')},
+    all=Object.keys(orders).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)).sort();
+  const sec=document.createElement('div');sec.className='sec';
+  sec.innerHTML=`<h3>🌟 秩序榮譽榜與待觀察<small style="font-size:16px;color:var(--mut);font-weight:600;margin-left:8px">每天把 Claude 統計好的資料貼進來；公開頁只顯示 🌟💎 名單</small></h3>
+  <div class="row"><span>秩序委員座號</span><input class="txt" id="ordMem" value="${esc(ordMembers().join(','))}" style="min-width:160px"><button class="btn gray" id="ordMemOk">套用</button><small class="mut">每月輪替時改這裡；資料裡也可用「委員」那行指定當天名單</small></div>
+  <div style="margin-top:8px"><textarea class="txt" id="ordTx" rows="8" style="width:100%;font-size:15px" placeholder="日期 12/09&#10;到場委員 4,9,23,26&#10;被罰 5:13, 8:2&#10;最多登記 1:1, 2:2, 5:4, 8:4, 14:4&#10;待觀察 8:第三節, 14:第三節&#10;漏登 4:1.5, 9:0, 23:2, 26:0.5&#10;（可一次貼多天，每天從「日期」那行開始）">${esc(ordDraft)}</textarea></div>
+  <div class="row" style="margin-top:6px"><button class="btn green" id="ordSave">💾 儲存</button><span id="ordMsg" class="mut"></span></div>
+  <div style="font-weight:800;margin:10px 0 4px">已匯入的日子（${all.length}）</div>
+  <div>${all.length?all.map(d=>{const r=orders[d];return `<div class="row" style="margin:2px 0"><b>${fm(d)}</b><span class="mut">到場委員 ${ordNums(r.pres).length} 位　被罰 ${Object.keys(r.pen||{}).length} 人　被登記 ${Object.keys(r.mx||{}).length} 人${d<ORD_START?'　（早於起算日，不計）':''}</span><button class="chip" data-od="${d}" style="margin-left:auto;color:var(--bad)">✕ 刪除</button></div>`}).join(''):'<span class="mut">還沒有匯入任何一天</span>'}</div>
+  <div style="font-weight:800;margin:12px 0 4px">👀 本週待觀察（僅老師可見）</div>
+  <div>${o.days.length?(o.watch.length?o.watch.map(w=>`<div>${esc(nmOf(w.no))}　<span class="mut">${fm(w.d)} ${esc(w.t)}</span></div>`).join(''):'<span class="mut">本週沒有</span>'):'<span class="mut">本週尚未匯入</span>'}</div>
+  <div style="font-weight:800;margin:12px 0 4px">📝 委員漏登加權分（僅老師可見）</div>
+  ${o.days.length?`<table style="width:auto"><thead><tr><th>委員</th>${o.days.map(d=>`<th>${fm(d)}</th>`).join('')}<th>本週合計</th></tr></thead><tbody>${o.mems.map(no=>{const m=o.miss[no]||{};let sum=0;return `<tr><td>${esc(nmOf(no))}</td>${o.days.map(d=>{const v=m[d];if(v!=null)sum+=v;return `<td>${v==null?'—':v}</td>`}).join('')}<td><b>${Math.round(sum*100)/100}</b></td></tr>`}).join('')}</tbody></table><div class="mut" style="font-size:14px;margin-top:4px">「—」＝當天沒有資料（缺席或未匯入），不是零分。</div>`:'<span class="mut">本週尚未匯入</span>'}`;
+  A.prepend(sec);
+  $('#ordTx').oninput=e=>ordDraft=e.target.value;
+  $('#ordMemOk').onclick=()=>{const a=$('#ordMem').value.split(/[,，、\s]+/).map(Number).filter(n=>n>0);if(!a.length)return toast('請輸入座號');db.ref('kiosk/order/_cfg/mem').set(a);toast('已更新委員名單')};
+  $('#ordSave').onclick=()=>{
+    const tx=$('#ordTx').value,{out,err}=ordParse(tx),msg=$('#ordMsg');
+    const bad=err.filter(e=>!/早於起算日/.test(e));
+    if(!out.length){msg.style.color='var(--bad)';msg.textContent='沒有讀到任何一天。第一行要是「日期 12/09」。'+(err.length?' '+err.slice(0,3).join('；'):'');return}
+    if(bad.length){msg.style.color='var(--bad)';msg.textContent='先修正才能儲存：'+bad.slice(0,4).join('；');return}
+    const up={};out.forEach(r=>{up['order/'+r.date]={pres:r.pres,mem:r.mem&&r.mem.length?r.mem:null,pen:Object.keys(r.pen).length?r.pen:null,mx:Object.keys(r.mx).length?r.mx:null,watch:Object.keys(r.watch).length?r.watch:null,miss:Object.keys(r.miss).length?r.miss:null}});
+    db.ref('kiosk').update(up).then(()=>{ordDraft='';toast('已儲存 '+out.length+' 天：'+out.map(r=>fm(r.date)).join('、'))});
+  };
+  sec.querySelectorAll('[data-od]').forEach(b=>b.onclick=()=>{if(b.dataset.armed){db.ref('kiosk/order/'+b.dataset.od).remove()}else{b.dataset.armed=1;b.textContent='再按一次刪除'}});
+}
 
 /* ===== 段考考程標籤＋大時鐘＋考場模式 v11-27a ===== */
 const EXC={'作文':'#c2255c','英聽':'#e8590c','自習':'#868e96','國文':'#e03131','英文':'#f08c00','數學':'#1971c2','自然':'#2f9e44','地理':'#8d6e63','歷史':'#7048e8','公民':'#0c8599'};
